@@ -11,8 +11,8 @@ export default defineConfig({
     // 目的:
     //   - ホーム画面に追加してネイティブアプリのように起動できる
     //   - 一度開いた後はオフラインでも HTML/JS/CSS が立ち上がる（会場の地下対策）
-    // 現フェーズではあくまで「アプリシェル」の永続化のみで、API レスポンスの
-    // オフライン化は別 PR で導入する。
+    //   - API レスポンスは React Query の IndexedDB 永続化（src/lib/queryClient.ts）と
+    //     下の runtimeCaching の二段構え。買い物リストの「オフライン準備」が当日分をまとめて取り直す。
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
@@ -86,7 +86,8 @@ export default defineConfig({
               networkTimeoutSeconds: 3,
               expiration: {
                 maxEntries: 200,
-                maxAgeSeconds: 60 * 60 * 24, // 24h
+                // React Query の永続化と同じ 7 日（前日に「オフライン準備」した分が当日まで残るように）
+                maxAgeSeconds: 60 * 60 * 24 * 7, // 7d
               },
               cacheableResponse: {
                 // 成功レスポンスのみキャッシュ。401/403/500 等はキャッシュしない。
@@ -110,6 +111,20 @@ export default defineConfig({
               expiration: {
                 maxEntries: 500,
                 maxAgeSeconds: 60 * 60 * 24 * 7, // 7d
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            // 外部の画像（お品書き・表紙）。「オフライン準備」がこのキャッシュへ先に入れておき、
+            // 会場で電波がなくても <img> が表示されるようにする（名前は src/lib/offlinePack.ts と対）。
+            urlPattern: ({ request, sameOrigin }) => !sameOrigin && request.destination === 'image',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'doujin-pp-pack-images-v1',
+              expiration: {
+                maxEntries: 400,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // 30d
               },
               cacheableResponse: { statuses: [0, 200] },
             },
