@@ -6,16 +6,12 @@ import { ArrowLeft, CheckCircle, Map, Route } from 'lucide-react';
 import { circlesApi, circleItemsApi } from '../lib/api';
 import type { Circle } from '../types';
 import { Button } from '../components/ui/Button';
-import { useVenueGraph, applyOptimalRoute, EVENT_KEY } from '../hooks/useVenueRoute';
 
 const NavModePage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const eventId = searchParams.get('eventId');
-  const [optimizing, setOptimizing] = useState(false);
-  const eventCode = localStorage.getItem(EVENT_KEY) ?? 'c105';
-  const graph = useVenueGraph(eventCode);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [done, setDone] = useState(false);
 
@@ -46,18 +42,6 @@ const NavModePage: React.FC = () => {
   }
 
   const total = circles.length;
-
-  const handleOptimizeRoute = async () => {
-    if (!graph || circles.length === 0) return;
-    setOptimizing(true);
-    try {
-      await applyOptimalRoute(graph, circles);
-      await queryClient.invalidateQueries({ queryKey: ['circles'] });
-      setCurrentIndex(0);
-    } finally {
-      setOptimizing(false);
-    }
-  };
 
   const handleAction = async (status: Circle['status']) => {
     const circle = circles[currentIndex];
@@ -120,15 +104,14 @@ const NavModePage: React.FC = () => {
           <span className="text-sm">戻る</span>
         </button>
         <div className="flex items-center gap-3">
-          <button
-            onClick={handleOptimizeRoute}
-            disabled={optimizing || !graph}
-            className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 disabled:opacity-40 transition-colors"
-            title="ルート最適化"
+          <Link
+            to={`/shopping/route${eventId ? `?eventId=${eventId}` : ''}`}
+            className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 transition-colors"
+            title="巡回ルートを作り直す"
           >
             <Route className="w-3.5 h-3.5" />
-            {optimizing ? '計算中' : '最適化'}
-          </button>
+            ルート
+          </Link>
           <Link
             to={`/map?hall=${encodeURIComponent(circle.hall)}&highlight=${circle.id}`}
             className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 transition-colors"

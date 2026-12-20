@@ -18,7 +18,7 @@ doujin++/
 ├── frontend/                   # React アプリ（Vite ビルド → Nginx 配信）
 │   ├── src/
 │   │   ├── lib/api.ts          # REST API クライアント（全エンドポイント）
-│   │   ├── hooks/              # useBooks, useSync, useVenueRoute
+│   │   ├── hooks/              # useBooks, useSync など
 │   │   ├── pages/              # 本棚 / 買い物リスト / MAP / ナビ / ツール
 │   │   └── components/         # UI・レイアウト・書籍コンポーネント
 │   ├── nginx.conf              # Nginx 設定（SPA フォールバック + /api プロキシ）

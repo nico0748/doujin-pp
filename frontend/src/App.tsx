@@ -10,6 +10,7 @@ import ShoppingListPage from "./pages/ShoppingListPage";
 import PurchasedListPage from "./pages/PurchasedListPage";
 import UnavailableListPage from "./pages/UnavailableListPage";
 import NavModePage from "./pages/NavModePage";
+import RouteBuilderPage from "./pages/RouteBuilderPage";
 import ToolsPage from "./pages/ToolsPage";
 import MapPage from "./pages/MapPage";
 import LandingPage from "./pages/LandingPage";
@@ -43,6 +44,7 @@ function AnimatedRoutes() {
         <Route path="/shopping/purchased" element={<motion.div {...pageVariants}><PurchasedListPage /></motion.div>} />
         <Route path="/shopping/unavailable" element={<motion.div {...pageVariants}><UnavailableListPage /></motion.div>} />
         <Route path="/shopping/nav" element={<motion.div {...pageVariants}><NavModePage /></motion.div>} />
+        <Route path="/shopping/route" element={<motion.div {...pageVariants}><RouteBuilderPage /></motion.div>} />
         <Route path="/tools" element={<motion.div {...pageVariants}><ToolsPage /></motion.div>} />
         <Route path="/map" element={<motion.div {...pageVariants}><MapPage /></motion.div>} />
         <Route path="/account" element={<motion.div {...pageVariants}><AccountPage /></motion.div>} />

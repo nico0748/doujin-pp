@@ -176,13 +176,4 @@ export interface Distribution {
   updatedAt: number;
 }
 
-export type {
-  Point, Rect, HallArea, BlockNaming,
-  Hall, Block, Space, HallConnection, VenueLayout,
-} from './venueMap';
 
-export type {
-  MapNodeType, MapEdgeType,
-  MapNode, MapEdge, VenueGraph,
-  PathSegment, PathResult,
-} from './pathfinding';

@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus, Trash2, Navigation, ChevronDown, ChevronUp, ChevronsUp,
   BookPlus, Check, Calendar, Pencil, FileSpreadsheet, FileDown, PanelLeft, ExternalLink,
-  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2,
+  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, Route,
 } from 'lucide-react';
 import type { Circle, CircleItem, DoujinEvent, VenueMap, EventTemplate } from '../types';
 import { Button } from '../components/ui/Button';
@@ -1481,6 +1481,16 @@ const EventCard: React.FC<EventCardProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
+            {hasNavigable && (
+              <Link
+                to={`/shopping/route?eventId=${event.id}`}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-400 hover:bg-emerald-400/10 rounded-lg transition-colors"
+                title="巡回ルートを作る"
+              >
+                <Route className="w-3.5 h-3.5" />
+                ルート
+              </Link>
+            )}
             {hasNavigable ? (
               <Link
                 to={`/shopping/nav?eventId=${event.id}`}

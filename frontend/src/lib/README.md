@@ -121,8 +121,8 @@ PDF ファイルをキャンバスに描画して画像データを取得する�
 
 ---
 
-### `dijkstra.ts`
+### `routeBuilder.ts`
 
-ダイクストラ法による最短経路探索アルゴリズムの実装。
+巡回ルート作成画面（`/shopping/route`）のロジック。サークルをホール・マップのページごとに分け、位置（島ラベルのスペース入口 → なければピン）を決めて、通路グラフがあれば `walkable/planRoute`（Dijkstra＋開路 TSP、縦横整形）、なければピン間のマンハッタン距離で回る順番を出す。手動並べ替え、order への保存、テキスト・CSV 書き出しも担当。
 
-**使用箇所:** `src/hooks/useVenueRoute.ts`（会場内ルートナビ）
+**使用箇所:** `src/pages/RouteBuilderPage.tsx`
