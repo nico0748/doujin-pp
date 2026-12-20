@@ -10,6 +10,7 @@ import ShoppingListPage from "./pages/ShoppingListPage";
 import PurchasedListPage from "./pages/PurchasedListPage";
 import UnavailableListPage from "./pages/UnavailableListPage";
 import NavModePage from "./pages/NavModePage";
+import RouteBuilderPage from "./pages/RouteBuilderPage";
 import MyCirclePage from "./pages/MyCirclePage";
 import BoardsPage from "./pages/BoardsPage";
 import BoardPage from "./pages/BoardPage";
@@ -46,6 +47,7 @@ function AnimatedRoutes() {
         <Route path="/shopping/purchased" element={<motion.div {...pageVariants}><PurchasedListPage /></motion.div>} />
         <Route path="/shopping/unavailable" element={<motion.div {...pageVariants}><UnavailableListPage /></motion.div>} />
         <Route path="/shopping/nav" element={<motion.div {...pageVariants}><NavModePage /></motion.div>} />
+        <Route path="/shopping/route" element={<motion.div {...pageVariants}><RouteBuilderPage /></motion.div>} />
         <Route path="/shopping/my-circle" element={<motion.div {...pageVariants}><MyCirclePage /></motion.div>} />
         <Route path="/shopping/boards" element={<motion.div {...pageVariants}><BoardsPage /></motion.div>} />
         <Route path="/shopping/boards/:id" element={<motion.div {...pageVariants}><BoardPage /></motion.div>} />

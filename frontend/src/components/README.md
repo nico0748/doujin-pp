@@ -57,7 +57,7 @@ components/
 
 | コンポーネント | 説明 |
 |---|---|
-| `VenueSchematicMap` | ベクター形式の会場模式図コンポーネント |
+| `WalkableEditor` | 会場マップ画像から通路・スペースを抽出・手修正する歩行領域エディタ |
 | `TemplateImportModal` | 公式テンプレートデータのインポートモーダル |
 
 ## コンポーネント間の主な関係
@@ -73,6 +73,6 @@ AppLayout
         │       └── BookForm  ← 編集モード
         └── BarcodeScanner
     └── MapPage
-        ├── VenueSchematicMap
+        ├── WalkableEditor
         └── TemplateImportModal
 ```
