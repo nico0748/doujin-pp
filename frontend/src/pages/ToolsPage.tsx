@@ -5,7 +5,7 @@ import {
   Briefcase, HelpCircle, User,
   ChevronRight, ChevronLeft, Route,
   Sun, Moon, ImageIcon, Trash2, Type, Zap, ZapOff, Monitor,
-  Mail, Calendar, Shield, FileText, ExternalLink, LogOut, MapPin, Crown,
+  Mail, Calendar, Shield, FileText, LogOut, MapPin, Crown,
   KeyRound, Copy, Check, Plus, AlertTriangle,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { Input } from '../components/ui/Input';
 import { useAppSettings } from '../contexts/AppSettingsContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { FeedbackForm } from '../components/FeedbackForm';
 import { TERMS_TEXT } from '../legal/terms';
 import { PRIVACY_TEXT } from '../legal/privacy';
 import { TOKUSHOHO_TEXT } from '../legal/tokushoho';
@@ -689,14 +690,9 @@ const FeedbackContent: React.FC = () => (
   <div className="pb-6">
     <SectionTitle>フィードバック</SectionTitle>
     <Card>
-      <SettingRow
-        icon={<ExternalLink className="w-4 h-4" />}
-        label="フィードバックを送る"
-        value="Google フォーム"
-        onClick={() => window.open('https://forms.google.com', '_blank')}
-      />
+      <FeedbackForm />
     </Card>
-    <p className="px-4 pt-3 text-xs text-zinc-600">ご意見・ご要望・バグ報告はフォームからお送りください。</p>
+    <p className="px-4 pt-3 text-xs text-zinc-600">ご意見・ご要望・不具合の報告はここから送れます。画面の様子はスクリーンショットを添付すると伝わりやすくなります。</p>
   </div>
 );
 

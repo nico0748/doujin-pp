@@ -294,3 +294,27 @@ model BoardEntry {
 
   @@index([boardId])
 }
+
+// ── フィードバック ─────────────────────────────────────────────
+// アプリ内から送るご意見・不具合報告。スクリーンショットを 1 枚まで添付できる
+// （画像は他の画像と同じく Base64 の data URL で DB に入れる）。管理画面で見る。
+model Feedback {
+  id           String   @id @default(uuid())
+  userId       String
+  // bug（不具合）/ request（要望）/ other
+  category     String
+  message      String
+  // 送ったときに開いていた画面（/shopping/route など）
+  pagePath     String?
+  // data:image/jpeg;base64,…（端末側で縮小してから送る）
+  imageDataUrl String?
+  userAgent    String?
+  appVersion   String?
+  // new（未読）/ seen（確認済み）/ done（対応済み）
+  status       String   @default("new")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+}

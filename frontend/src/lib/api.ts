@@ -298,6 +298,36 @@ export interface AdminStats {
   recentAuditLog: AdminAuditLogEntry[];
 }
 
+// ── フィードバック ─────────────────────────────────────────────────────────
+export type FeedbackCategory = 'bug' | 'request' | 'other';
+export type FeedbackStatus = 'new' | 'seen' | 'done';
+
+export interface FeedbackAdminView {
+  id: string;
+  userId: string;
+  userName: string | null;
+  userEmail: string | null;
+  category: FeedbackCategory;
+  message: string;
+  pagePath: string | null;
+  imageDataUrl: string | null;
+  userAgent: string | null;
+  appVersion: string | null;
+  status: FeedbackStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const feedbackApi = {
+  send: (data: { category: FeedbackCategory; message: string; pagePath?: string | null; imageDataUrl?: string | null; appVersion?: string | null }) =>
+    req<{ id: string; createdAt: number }>('/feedback', { method: 'POST', body: JSON.stringify(data) }),
+  adminList: (status?: FeedbackStatus) =>
+    req<{ items: FeedbackAdminView[]; counts: Partial<Record<FeedbackStatus, number>> }>(`/admin/feedback${status ? `?status=${status}` : ''}`),
+  adminUpdate: (id: string, status: FeedbackStatus) =>
+    req<FeedbackAdminView>(`/admin/feedback/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  adminDelete: (id: string) => req<void>(`/admin/feedback/${id}`, { method: 'DELETE' }),
+};
+
 export const adminApi = {
   stats: () => req<AdminStats>('/admin/stats'),
   listUsers: (params: { q?: string; cursor?: string; limit?: number } = {}) => {
