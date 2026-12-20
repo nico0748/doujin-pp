@@ -126,3 +126,11 @@ PDF ファイルをキャンバスに描画して画像データを取得する�
 巡回ルート作成画面（`/shopping/route`）のロジック。サークルをホール・マップのページごとに分け、位置（島ラベルのスペース入口 → なければピン）を決めて、通路グラフがあれば `walkable/planRoute`（Dijkstra＋開路 TSP、縦横整形）、なければピン間のマンハッタン距離で回る順番を出す。手動並べ替え、order への保存、テキスト・CSV 書き出しも担当。
 
 **使用箇所:** `src/pages/RouteBuilderPage.tsx`
+
+---
+
+### `pdfWriter.ts` / `routePdf.ts`
+
+巡回ルートの PDF 出力。`routePdf` が地図（ルート線・番号・S/G）とリスト（番号・チェック欄・スペース・名前/作家・重要度・日程・頒布物）を canvas に描き、`pdfWriter` が各ページの JPEG をそのまま埋め込んだ最小の PDF にまとめる（文字も画像にするので日本語フォントの埋め込みが要らない）。レイアウトは「地図とリストを別ページ」と「A4 横 1 枚」の 2 つ。
+
+**使用箇所:** `src/pages/RouteBuilderPage.tsx`（PDF ボタン。`routePdf` は押したときに動的 import）

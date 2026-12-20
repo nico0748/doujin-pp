@@ -4,10 +4,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardCopy, Download, Flag, Map as MapIcon, Maximize2, Navigation, RotateCcw, X,
+  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardCopy, Download, FileText, Flag, Map as MapIcon, Maximize2, Navigation, RotateCcw, X,
 } from 'lucide-react';
 import { RouteMapView, type RouteMapStop } from '../components/map/RouteMapView';
-import { circlesApi, eventsApi, venueMapsApi } from '../lib/api';
+import { circleItemsApi, circlesApi, eventsApi, venueMapsApi } from '../lib/api';
+import type { PdfLayout } from '../lib/routePdf';
 import type { Circle } from '../types';
 import { Button } from '../components/ui/Button';
 import { DAY_OPTIONS, priorityLevel } from '../lib/circlePriority';
@@ -50,6 +51,7 @@ const RouteBuilderPage: React.FC = () => {
   const { data: events = [] } = useQuery({ queryKey: ['events'], queryFn: eventsApi.list });
   const { data: circles = [], isLoading } = useQuery({ queryKey: ['circles'], queryFn: circlesApi.list });
   const { data: venueMaps = [] } = useQuery({ queryKey: ['venueMaps'], queryFn: venueMapsApi.list });
+  const { data: circleItems = [] } = useQuery({ queryKey: ['circleItems'], queryFn: circleItemsApi.list });
 
   const eventId = searchParams.get('eventId') ?? events[0]?.id ?? null;
   const event = events.find(e => e.id === eventId) ?? null;
@@ -66,6 +68,8 @@ const RouteBuilderPage: React.FC = () => {
   const [fullKey, setFullKey] = useState<string | null>(null);
   const [hiddenMaps, setHiddenMaps] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
+  const [pdfMenu, setPdfMenu] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => { localStorage.setItem(ROUTE_STRATEGY_KEY, strategy); }, [strategy]);
@@ -184,6 +188,62 @@ const RouteBuilderPage: React.FC = () => {
       setNotice('ルートをコピーしました');
     } catch {
       setNotice('コピーできませんでした');
+    }
+  };
+
+  const handlePdf = async (layout: PdfLayout) => {
+    setPdfMenu(false);
+    setPdfBusy(true);
+    try {
+      // PDF 作成は使うときだけ読み込む
+      const { buildRoutePdf, summarizeItems } = await import('../lib/routePdf');
+      const sections = orderedSections.flatMap(s => {
+        const view = mapViewOf(s);
+        if (!view || view.stops.length === 0) return [];
+        const page = view.pm.map.page ?? 1;
+        return [{
+          title: `${s.hall || 'ホール未設定'}${page > 1 ? ` ${page}ページ目` : ''}`,
+          imageUrl: view.pm.map.imageDataUrl,
+          width: view.pm.width,
+          height: view.pm.height,
+          legs: view.legs,
+          stops: view.stops.map(st => ({ x: st.x, y: st.y, label: st.label, warn: st.tone === 'warn' })),
+          start: view.pts.start,
+          goal: view.pts.goal,
+        }];
+      });
+      const pdfRows = rows.map((r, i) => {
+        const p = priorityLevel(r.circle.priority);
+        return {
+          n: i + 1,
+          hall: r.hall,
+          space: [r.circle.block, r.circle.number].filter(Boolean).join('-'),
+          name: r.circle.name,
+          author: r.circle.author,
+          priority: p.hex ? { label: p.label, hex: p.hex } : null,
+          day: r.circle.day ?? null,
+          note: r.state === 'unplaced' ? '位置未設定' : r.state === 'unreachable' ? '通路未接続' : '',
+          items: summarizeItems(circleItems.filter(it => it.circleId === r.circle.id && it.status === 'pending')),
+        };
+      });
+      const bytes = await buildRoutePdf({
+        title,
+        subtitle: `${rows.length} サークル ・ ${new Date().toLocaleDateString('ja-JP')} 作成`,
+        layout,
+        sections,
+        rows: pdfRows,
+      });
+      const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(event?.name ?? 'route').replace(/[\\/:*?"<>|]/g, '_')}${day ? `_${day}日目` : ''}_ルート${layout === 'landscape' ? '_横1枚' : ''}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'PDF を作れませんでした');
+    } finally {
+      setPdfBusy(false);
     }
   };
 
@@ -438,6 +498,29 @@ const RouteBuilderPage: React.FC = () => {
             <button type="button" onClick={handleCsv} className="flex items-center gap-1 px-2.5 py-2 text-xs text-zinc-300 hover:bg-zinc-800 rounded-lg">
               <Download className="w-4 h-4" />CSV
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPdfMenu(v => !v)}
+                disabled={pdfBusy}
+                aria-expanded={pdfMenu}
+                className="flex items-center gap-1 px-2.5 py-2 text-xs text-zinc-300 hover:bg-zinc-800 rounded-lg disabled:opacity-50"
+              >
+                <FileText className="w-4 h-4" />{pdfBusy ? '作成中…' : 'PDF'}
+              </button>
+              {pdfMenu && (
+                <div className="absolute bottom-full mb-2 left-0 w-56 bg-zinc-900 border border-zinc-700 rounded-xl shadow-xl p-1" role="menu">
+                  <button type="button" role="menuitem" onClick={() => handlePdf('separate')} className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-800">
+                    <div className="text-sm text-zinc-100">地図とリストを別ページ</div>
+                    <div className="text-[11px] text-zinc-500">ホールごとの地図 ＋ A4 縦のリスト</div>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => handlePdf('landscape')} className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-800">
+                    <div className="text-sm text-zinc-100">A4 横 1 枚</div>
+                    <div className="text-[11px] text-zinc-500">左に地図、右にリスト</div>
+                  </button>
+                </div>
+              )}
+            </div>
             {manualEdited && (
               <button type="button" onClick={resetManual} className="flex items-center gap-1 px-2.5 py-2 text-xs text-zinc-400 hover:bg-zinc-800 rounded-lg" title="手動の並べ替えを取り消す">
                 <RotateCcw className="w-4 h-4" />戻す
