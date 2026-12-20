@@ -121,17 +121,33 @@ PDF ファイルをキャンバスに描画して画像データを取得する�
 
 ---
 
-### `dijkstra.ts`
+### `routeBuilder.ts`
 
-ダイクストラ法による最短経路探索アルゴリズムの実装。
+巡回ルート作成画面（`/shopping/route`）のロジック。サークルをホール・マップのページごとに分け、位置（島ラベルのスペース入口 → なければピン）を決めて、通路グラフがあれば `walkable/planRoute`（Dijkstra＋開路 TSP、縦横整形）、なければピン間のマンハッタン距離で回る順番を出す。手動並べ替え、order への保存、テキスト・CSV 書き出しも担当。
 
-**使用箇所:** `src/hooks/useVenueRoute.ts`（会場内ルートナビ）
+**使用箇所:** `src/pages/RouteBuilderPage.tsx`
+
+---
+
+### `pdfWriter.ts` / `routePdf.ts`
+
+巡回ルートの PDF 出力。`routePdf` が地図（ルート線・番号・S/G）とリスト（番号・チェック欄・スペース・名前/作家・重要度・日程・頒布物）を canvas に描き、`pdfWriter` が各ページの JPEG をそのまま埋め込んだ最小の PDF にまとめる（文字も画像にするので日本語フォントの埋め込みが要らない）。レイアウトは「地図とリストを別ページ」と「A4 横 1 枚」の 2 つ。
+
+**使用箇所:** `src/pages/RouteBuilderPage.tsx`（PDF ボタン。`routePdf` は押したときに動的 import）
 
 ---
 
 ### `circleTextParse.ts`
 
 まとめて登録の読み取り。見出し付きの CSV / TSV なら `circlesCsv.rowsToCircles` で表として読み、そうでなければ 1 行 1 サークルとして、日程（`2日目` / `Day2`）・重要度（`金` / `【銀】` / `★★`）・X の URL・ホール・スペース（`A-01a` / `東ア12b` / `西2 あ-34ab`）を取り出し、残りをサークル名と作家名（`名前 / 作家`、`名前（作家）`、タブ区切り）に分ける。
+
+**使用箇所:** `src/components/shopping/BulkEntryModal.tsx`
+
+---
+
+### `webCatalogChecklist.ts`
+
+コミケ Web カタログのお気に入り CSV（DVD-ROM カタログのチェックリスト形式: `Header,ComicMarketCD-ROMCatalog,…` と `Circle,…` 行）の読み込み。曜日 → 何日目（即売会の初日の曜日から。なければ土曜始まり）、地区 → ホール、お気に入りの色 → 重要度・色分けの対応を受け取ってサークルの行にする。Shift_JIS の古いファイルも読める。
 
 **使用箇所:** `src/components/shopping/BulkEntryModal.tsx`
 

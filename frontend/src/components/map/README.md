@@ -4,24 +4,11 @@
 
 ## ファイル
 
-### `VenueSchematicMap.tsx`
+### `RouteMapView.tsx`
 
-ベクター形式の会場模式図コンポーネント。東京ビッグサイト等の会場レイアウトを SVG で描画する。
+会場マップ画像の上に巡回ルートを重ねて描くコンポーネント。線は SVG（viewBox を通路データの座標系に合わせて画像の伸縮に追従）、番号の丸・S/G は HTML で描く。`highlightLeg` で 1 区間だけ強調、`onImageClick` でタップ位置（パーセント座標）を受け取れる。
 
-**機能:**
-- `src/data/tokyoBigSight.ts` の `VenueLayout` データを元に SVG を描画
-- ホール・ブロック・スペースのグリッドを可視化
-- サークル配置状況をオーバーレイ表示
-- タップ/クリックでスペースを選択・サークルを割り当て
-
-**Props:**
-| プロパティ | 型 | 説明 |
-|-----------|-----|------|
-| `layout` | `VenueLayout` | 会場レイアウトデータ |
-| `circles` | `Circle[]` | 配置済みサークル一覧 |
-| `onSpaceSelect` | `(hall, block, number) => void` | スペース選択時のコールバック |
-
-**使用箇所:** `src/pages/MapPage.tsx`
+**使用箇所:** `src/pages/RouteBuilderPage.tsx`（ホールごとのルート表示・スタート/ゴール指定）、`src/pages/NavModePage.tsx`（次のサークルまでの線）
 
 ---
 
