@@ -1,10 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { AlertTriangle, Check, ChevronDown, XCircle } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, FileUp, XCircle } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { DayPriorityFields } from './DayPriorityFields';
-import { dayLabel, priorityLevel } from '../../lib/circlePriority';
+import { DAY_OPTIONS, PRIORITY_LEVELS, dayLabel, priorityLevel } from '../../lib/circlePriority';
+import { CIRCLE_COLORS, type CircleColorKey } from '../../lib/circleColors';
+import {
+  checklistToRows, decodeChecklist, defaultDayMap, isChecklist, parseChecklist,
+  type ChecklistCircle, type ChecklistMapping, type ImportCircleRow,
+} from '../../lib/webCatalogChecklist';
 import { parseCircleText, type CircleRow, type ParsedLine } from '../../lib/circleTextParse';
 import type { Circle, DoujinEvent } from '../../types';
 
@@ -12,7 +17,7 @@ interface Props {
   event: DoujinEvent;
   /** この即売会に登録済みのサークル（重複の判定に使う） */
   existing: Circle[];
-  onSubmit: (rows: CircleRow[]) => Promise<void>;
+  onSubmit: (rows: ImportCircleRow[]) => Promise<void>;
   onClose: () => void;
 }
 
@@ -40,7 +45,58 @@ export const BulkEntryModal: React.FC<Props> = ({ event, existing, onSubmit, onC
   const [error, setError] = useState<string | null>(null);
 
   const halls = useMemo(() => [...new Set(existing.map(c => c.hall).filter(Boolean))], [existing]);
-  const result = useMemo(() => parseCircleText(text, { hall, day, priority }), [text, hall, day, priority]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Web カタログのお気に入り CSV（ファイルでも貼り付けでも）
+  const checklist = useMemo(() => (isChecklist(text) ? parseChecklist(text) : null), [text]);
+  const [overrides, setOverrides] = useState<{
+    day: Record<string, number | null>;
+    hall: Record<string, string>;
+    color: ChecklistMapping['color'];
+  }>({ day: {}, hall: {}, color: {} });
+  const clInfo = useMemo(() => {
+    if (!checklist) return null;
+    const circles = checklist.circles;
+    const count = <K extends string | number>(key: (c: ChecklistCircle) => K) => {
+      const m = new Map<K, number>();
+      for (const c of circles) m.set(key(c), (m.get(key(c)) ?? 0) + 1);
+      return m;
+    };
+    return {
+      weekdays: count(c => c.weekday),
+      areas: count(c => c.area),
+      colors: new Map([...count(c => c.color).entries()].sort((a, b) => a[0] - b[0])),
+      defaultDays: defaultDayMap(checklist.circles.map(c => c.weekday), event.date),
+    };
+  }, [checklist, event.date]);
+  const mapping: ChecklistMapping | null = clInfo && {
+    day: { ...clInfo.defaultDays, ...overrides.day },
+    hall: Object.fromEntries([...clInfo.areas.keys()].map(a => [a, overrides.hall[a] ?? a])),
+    color: Object.fromEntries([...clInfo.colors.keys()].map(c => [c, overrides.color[c] ?? { priority: 0, colorKey: null }])),
+  };
+
+  const result = useMemo(() => {
+    if (checklist && mapping) {
+      const rows = checklistToRows(checklist, mapping);
+      const lines: ParsedLine[] = rows.map((row, i) => ({ line: i + 1, raw: row.name, row, warnings: [] }));
+      if (checklist.invalid > 0) {
+        lines.push({ line: rows.length + 1, raw: `スペース番号のない行 ${checklist.invalid} 件`, row: null, warnings: [], error: '読み込めません' });
+      }
+      return { kind: 'checklist' as const, lines };
+    }
+    return parseCircleText(text, { hall, day, priority });
+    // mapping は overrides と clInfo から決まる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, hall, day, priority, checklist, clInfo, overrides]);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const decoded = decodeChecklist(await file.arrayBuffer());
+    setOverrides({ day: {}, hall: {}, color: {} });
+    setText(decoded);
+  };
 
   const existingKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -58,7 +114,7 @@ export const BulkEntryModal: React.FC<Props> = ({ event, existing, onSubmit, onC
 
   const readable = result.lines.filter(l => l.row);
   const duplicates = readable.filter(l => isDuplicate(l.row!));
-  const toAdd = readable.filter(l => !(skipDuplicates && isDuplicate(l.row!))).map(l => l.row!);
+  const toAdd = readable.filter(l => !(skipDuplicates && isDuplicate(l.row!))).map(l => l.row as ImportCircleRow);
   const errors = result.lines.filter(l => l.error);
 
   const handleSubmit = async () => {
@@ -91,6 +147,23 @@ export const BulkEntryModal: React.FC<Props> = ({ event, existing, onSubmit, onC
           className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 font-mono placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
         />
 
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300"
+          >
+            <FileUp className="w-3.5 h-3.5" />
+            Webカタログのお気に入り CSV を読み込む
+          </button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
+          {text && (
+            <button type="button" onClick={() => setText('')} className="ml-auto text-xs text-zinc-500 hover:text-zinc-300">
+              クリア
+            </button>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={() => setShowHelp(v => !v)}
@@ -106,11 +179,83 @@ export const BulkEntryModal: React.FC<Props> = ({ event, existing, onSubmit, onC
             <li>・作家名は <code>名前 / 作家</code> か <code>名前（作家）</code>、タブ区切りなら 2 つ目の欄。</li>
             <li>・<code>2日目</code> / <code>Day2</code> で日程、<code>金</code>・<code>【銀】</code>・<code>★★</code> で重要度、X の URL も行のどこに書いても拾います。</li>
             <li>・空行と <code>#</code> で始まる行は飛ばします。</li>
+            <li>・コミケ Webカタログのお気に入り CSV（DVD-ROM カタログのチェックリスト形式）は、ファイルでも中身の貼り付けでも読み込めます。</li>
             <li>・表を貼るときは 1 行目に「サークル名」「ホール」「ブロック」「スペース番号」などの見出しを付けてください。</li>
           </ul>
         )}
 
-        <div className="space-y-2 rounded-lg border border-zinc-800 p-3">
+        {checklist && clInfo && mapping && (
+          <div className="space-y-3 rounded-lg border border-emerald-900 bg-emerald-950/20 p-3">
+            <div className="text-xs text-emerald-300">
+              Webカタログのお気に入り{checklist.eventName ? `（${checklist.eventName}）` : ''}を {checklist.circles.length} 件読み取りました。対応を確かめてください。
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-zinc-500">曜日 → 日程</div>
+              {[...clInfo.weekdays.entries()].map(([w, n]) => (
+                <label key={w} className="flex items-center gap-2 text-sm">
+                  <span className="w-16 text-zinc-300">{w || '（なし）'}</span>
+                  <span className="w-12 text-xs text-zinc-500">{n} 件</span>
+                  <select
+                    value={mapping.day[w] ?? ''}
+                    onChange={e => setOverrides(o => ({ ...o, day: { ...o.day, [w]: e.target.value ? Number(e.target.value) : null } }))}
+                    className="bg-zinc-800 border border-zinc-700 rounded-md px-2 py-1 text-sm text-zinc-100"
+                  >
+                    <option value="">日程なし</option>
+                    {DAY_OPTIONS.map(d => <option key={d} value={d}>{d}日目</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-zinc-500">地区 → ホール（会場マップのホール名に合わせると位置が引けます）</div>
+              {[...clInfo.areas.entries()].map(([a, n]) => (
+                <label key={a} className="flex items-center gap-2 text-sm">
+                  <span className="w-16 text-zinc-300">{a || '（なし）'}</span>
+                  <span className="w-12 text-xs text-zinc-500">{n} 件</span>
+                  <input
+                    value={mapping.hall[a] ?? ''}
+                    onChange={e => setOverrides(o => ({ ...o, hall: { ...o.hall, [a]: e.target.value } }))}
+                    list="bulk-entry-halls"
+                    className="flex-1 bg-zinc-800 border border-zinc-700 rounded-md px-2 py-1 text-sm text-zinc-100"
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-zinc-500">お気に入りの色 → 重要度・色分け</div>
+              {[...clInfo.colors.entries()].map(([c, n]) => {
+                const cm = mapping.color[c];
+                const setColor = (next: Partial<{ priority: number; colorKey: CircleColorKey | null }>) =>
+                  setOverrides(o => ({ ...o, color: { ...o.color, [c]: { ...cm, ...next } } }));
+                return (
+                  <div key={c} className="flex items-center gap-2 text-sm flex-wrap">
+                    <span className="w-16 text-zinc-300">{c ? `色 ${c}` : '色なし'}</span>
+                    <span className="w-12 text-xs text-zinc-500">{n} 件</span>
+                    <select
+                      value={cm.priority}
+                      onChange={e => setColor({ priority: Number(e.target.value) })}
+                      aria-label={`色 ${c} の重要度`}
+                      className="bg-zinc-800 border border-zinc-700 rounded-md px-2 py-1 text-sm text-zinc-100"
+                    >
+                      {PRIORITY_LEVELS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    </select>
+                    <select
+                      value={cm.colorKey ?? ''}
+                      onChange={e => setColor({ colorKey: (e.target.value || null) as CircleColorKey | null })}
+                      aria-label={`色 ${c} の色分け`}
+                      className="bg-zinc-800 border border-zinc-700 rounded-md px-2 py-1 text-sm text-zinc-100"
+                    >
+                      <option value="">色分けなし</option>
+                      {CIRCLE_COLORS.map(col => <option key={col.key} value={col.key}>{col.name}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className={clsx('space-y-2 rounded-lg border border-zinc-800 p-3', checklist && 'hidden')}>
           <div className="text-xs text-zinc-500">書かれていない行に入れる値</div>
           <label className="flex items-center gap-3">
             <span className="text-sm text-zinc-400 w-12">ホール</span>
@@ -132,7 +277,7 @@ export const BulkEntryModal: React.FC<Props> = ({ event, existing, onSubmit, onC
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
               <span className="text-zinc-400">
-                {result.kind === 'table' ? '表として読み取り' : '1 行 1 サークルとして読み取り'}：
+                {result.kind === 'checklist' ? 'Webカタログから' : result.kind === 'table' ? '表として読み取り' : '1 行 1 サークルとして読み取り'}：
                 <span className="text-emerald-400"> 登録 {toAdd.length} 件</span>
                 {errors.length > 0 && <span className="text-red-400"> ・読めない行 {errors.length}</span>}
               </span>
