@@ -4,7 +4,7 @@ import { otsuThreshold, toGrayscale } from '../binarize';
 import { distanceTransform } from '../distanceTransform';
 import { thin } from '../skeleton';
 import { extractWalkGraph, percentToGraph } from '../pipeline';
-import { planRoute } from '../planRoute';
+import { planRoute, traceRoute } from '../planRoute';
 import { cheapestInsertion, heldKarp, heuristicTour, improve, nearestNeighbor, solveTiered, tourCost, type TourProblem } from '../tsp';
 import { decodeGraph, decodeMask, encodeGraph, encodeMask, simplifyPolyline } from '../serialize';
 import { lineOfSight, mergeCollinear, orthogonalPath } from '../smooth';
@@ -207,6 +207,32 @@ describe('ルート計画', () => {
     });
     expect(plan.order).toEqual(['near', 'mid', 'far']);
     expect(plan.legs[plan.legs.length - 1].to).toBe('goal');
+  });
+
+  it('スタート未指定なら端のサークルから歩き始め、往復しない', () => {
+    const plan = planRoute(g, {
+      strategy: 'shortest',
+      stops: [
+        { id: 'mid', x: 200, y: 110 },
+        { id: 'far', x: 300, y: 110 },
+        { id: 'near', x: 100, y: 110 },
+      ],
+    });
+    expect([['near', 'mid', 'far'], ['far', 'mid', 'near']]).toContainEqual(plan.order);
+    expect(plan.legs.length).toBe(2);
+    expect(plan.legs[0].from).not.toBe('start');
+    expect(plan.unreachable).toEqual([]);
+    expect(plan.totalLength).toBeLessThan(260);
+  });
+
+  it('traceRoute は指定した順番のまま地点をつなぐ', () => {
+    const legs = traceRoute(g, [
+      { id: 'p', x: 300, y: 110 },
+      { id: 'q', x: 100, y: 110 },
+      { id: 'r', x: 200, y: 110 },
+    ], { strategy: 'shortest', walk: result.walk });
+    expect(legs.map(l => l.to)).toEqual(['q', 'r']);
+    expect(legs[0].length).toBeGreaterThan(180);
   });
 
   it('重要度優先案は重要度の高いサークルを先に回る', () => {

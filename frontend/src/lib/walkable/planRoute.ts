@@ -26,7 +26,8 @@ export interface RouteStop {
 
 export interface PlanOptions {
   strategy: RouteStrategy;
-  start: Point;
+  /** 省略すると、最も短く回れるサークルから歩き始める（開始点も最適化する） */
+  start?: Point | null;
   /** 省略すると最後のサークルで終わる */
   goal?: Point | null;
   stops: RouteStop[];
@@ -98,17 +99,14 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   const empty: RoutePlan = { strategy: options.strategy, order: [], legs: [], totalLength: 0, unreachable: options.stops.map(s => s.id) };
   if (graph.edges.length === 0) return empty;
 
-  const startNode = insertPoi(graph, options.start);
-  if (startNode == null) return empty;
+  const freeStart = !options.start;
+  const startNode = options.start ? insertPoi(graph, options.start) : null;
+  if (!freeStart && startNode == null) return empty;
   const stopNodes = options.stops.map(s => insertPoi(graph, s));
   const goalNode = options.goal ? insertPoi(graph, options.goal) : null;
 
   const router = new GraphRouter(graph);
-  let weight: EdgeWeight = e => e.length;
-  if (options.strategy === 'wideAisles') {
-    const w0 = options.comfortableWidth ?? percentile(baseGraph.edges.flatMap(e => e.widths), 0.75);
-    weight = wideAisleWeight(w0, options.alpha ?? 3);
-  }
+  const weight = weightFor(baseGraph, options);
 
   // 行列の添字: 0 = スタート, 1..k = サークル, k+1 = ゴール
   const k = options.stops.length;
@@ -121,7 +119,26 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   }
   const size = k + 2;
   const dist: DistanceMatrix = Array.from({ length: size }, () => new Array(size).fill(Infinity));
-  for (let i = 0; i <= k; i++) {
+  if (freeStart) {
+    // 仮想スタート: 最も重要度の高いサークル（同じなら先頭）と同じ連結成分の
+    // サークルすべてへ距離 0。開路 TSP の始点選びを解に含める。
+    let anchor = -1;
+    for (let i = 1; i <= k; i++) {
+      if (stopNodes[i - 1] == null) continue;
+      if (anchor < 0 || (options.stops[i - 1].priority ?? 0) > (options.stops[anchor - 1].priority ?? 0)) anchor = i;
+    }
+    const t = anchor > 0 ? trees[anchor] : null;
+    if (t) {
+      for (let j = 1; j < size; j++) {
+        const n = nodeOf(j);
+        if (n != null && Number.isFinite(t.dist[n])) {
+          dist[0][j] = 0;
+          dist[j][0] = 0;
+        }
+      }
+    }
+  }
+  for (let i = freeStart ? 1 : 0; i <= k; i++) {
     const t = trees[i];
     if (!t) continue;
     for (let j = 0; j < size; j++) {
@@ -153,18 +170,13 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   const idOf = (i: number) => (i === 0 ? START_ID : i <= k ? options.stops[i - 1].id : GOAL_ID);
   const legs: RouteLeg[] = [];
   let totalLength = 0;
-  for (let s = 0; s + 1 < seq.length; s++) {
+  // 仮想スタートからの区間は歩かない
+  for (let s = freeStart ? 1 : 0; s + 1 < seq.length; s++) {
     const from = seq[s];
     const to = seq[s + 1];
     const tree = trees[from]!;
     const toNode = nodeOf(to)!;
-    const raw = router.polylineTo(tree, toNode);
-    const points = !options.walk
-      ? raw.points
-      : options.pathStyle === 'free'
-        ? smoothPath(options.walk, raw.points)
-        : orthogonalPath(options.walk, raw.points);
-    const length = options.walk ? polylineLength(points) : raw.length;
+    const { points, length } = shapeLeg(router.polylineTo(tree, toNode), options);
     legs.push({ from: idOf(from), to: idOf(to), length, points });
     totalLength += length;
   }
@@ -176,4 +188,52 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
     totalLength,
     unreachable,
   };
+}
+
+function weightFor(baseGraph: WalkGraph, options: Pick<PlanOptions, 'strategy' | 'alpha' | 'comfortableWidth'>): EdgeWeight {
+  if (options.strategy !== 'wideAisles') return e => e.length;
+  const w0 = options.comfortableWidth ?? percentile(baseGraph.edges.flatMap(e => e.widths), 0.75);
+  return wideAisleWeight(w0, options.alpha ?? 3);
+}
+
+function shapeLeg(raw: { points: Point[]; length: number }, options: Pick<PlanOptions, 'walk' | 'pathStyle'>): { points: Point[]; length: number } {
+  if (!options.walk) return raw;
+  const points = options.pathStyle === 'free'
+    ? smoothPath(options.walk, raw.points)
+    : orthogonalPath(options.walk, raw.points);
+  return { points, length: polylineLength(points) };
+}
+
+export type TraceOptions = Pick<PlanOptions, 'strategy' | 'walk' | 'pathStyle' | 'alpha' | 'comfortableWidth'>;
+
+/**
+ * 決まった順番の地点を、通路に沿って順につなぐ（手で並べ替えたルートやナビの 1 区間の線を引く）。
+ * 通路でつながっていない区間は返さない。
+ */
+export function traceRoute(
+  baseGraph: WalkGraph,
+  stops: { id: string; x: number; y: number }[],
+  options: TraceOptions = { strategy: 'shortest' },
+): RouteLeg[] {
+  if (stops.length < 2 || baseGraph.edges.length === 0) return [];
+  const graph = cloneGraph(baseGraph);
+  const nodes = stops.map(s => insertPoi(graph, s));
+  const router = new GraphRouter(graph);
+  const weight = weightFor(baseGraph, options);
+  const trees = new Map<number, ShortestPathTree>();
+  const legs: RouteLeg[] = [];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    if (a == null || b == null) continue;
+    let tree = trees.get(a);
+    if (!tree) {
+      tree = router.shortestPathTree(a, weight);
+      trees.set(a, tree);
+    }
+    if (!Number.isFinite(tree.dist[b])) continue;
+    const { points, length } = shapeLeg(router.polylineTo(tree, b), options);
+    legs.push({ from: stops[i].id, to: stops[i + 1].id, length, points });
+  }
+  return legs;
 }

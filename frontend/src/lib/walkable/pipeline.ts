@@ -111,9 +111,35 @@ export function extractWalkGraph(image: RgbaImage, options: ExtractOptions = {})
   const seed = options.seed ? percentToGraph(size, options.seed) : undefined;
 
   const free = fillEnclosedRegions(ink, o.enclosedRatio);
-  let walk = selectRegion(free, seed);
-  const clearance = distanceTransform(walk);
+  const region = selectRegion(free, seed);
+  const built = graphFromWalk(region, options);
 
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    scale,
+    sourceWidth: image.width,
+    sourceHeight: image.height,
+    ink,
+    ...built,
+    stats: { ...built.stats, threshold, millis: Math.round(t1 - t0) },
+  };
+}
+
+/**
+ * 歩行領域（手で修正したものでもよい）から通路グラフを作る。
+ * 距離変換 → 狭い隙間の除外 → 細線化 → グラフ化 → ひげ刈り → 連結成分の選択。
+ */
+export function graphFromWalk(
+  region: BinaryImage,
+  options: ExtractOptions = {},
+): Pick<ExtractResult, 'walk' | 'clearance' | 'graph'> & { stats: Omit<ExtractResult['stats'], 'threshold'> } {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const o = { ...DEFAULT_OPTIONS, ...options };
+  const size = { width: region.width, height: region.height };
+  const seed = options.seed ? percentToGraph(size, options.seed) : undefined;
+
+  let walk = region;
+  const clearance = distanceTransform(walk);
   if (o.minClearance > 0) {
     const narrowed = new Uint8Array(walk.data.length);
     for (let i = 0; i < narrowed.length; i++) narrowed[i] = clearance[i] >= o.minClearance ? 1 : 0;
@@ -136,17 +162,11 @@ export function extractWalkGraph(image: RgbaImage, options: ExtractOptions = {})
   let walkPixels = 0;
   for (let i = 0; i < walk.data.length; i++) walkPixels += walk.data[i];
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-
   return {
-    scale,
-    sourceWidth: image.width,
-    sourceHeight: image.height,
-    ink,
     walk,
     clearance,
     graph,
     stats: {
-      threshold,
       walkPixels,
       skeletonPixels,
       nodes: graph.nodes.length,
