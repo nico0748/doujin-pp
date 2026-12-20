@@ -18,7 +18,7 @@
 | 最短経路 | `shortestPath.ts` | Dijkstra 法（二分ヒープ） |
 | 巡回順 | `tsp.ts` | 開路 TSP。12 地点以下は Held–Karp、超えたら最近傍法／最安挿入法 → 2-opt・Or-opt |
 | ルート計画 | `planRoute.ts` | 地点をグラフに差し込み → 距離行列 → 巡回順 → 区間の折れ線 |
-| 平滑化 | `smooth.ts` | 見通し（Bresenham）による string pulling |
+| 経路の整形 | `smooth.ts` | 既定は縦横整形（DP で角を残し、縦横に近い線分をそろえ、斜めの線分は L 字が歩行領域に収まれば L 字に。収まらなければ斜めの通路として残す）。`pathStyle: 'free'` で見通しによる string pulling |
 | 保存 | `serialize.ts` | マスクはランレングス、エッジは (x, y, 幅) の Douglas–Peucker 間引き |
 
 ## ルートの方針
