@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ShoppingBag, CheckCircle2, Globe } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, Globe, Users } from 'lucide-react';
 
 const tabs = [
   { path: '/shopping',             label: 'リスト',     icon: ShoppingBag  },
   { path: '/shopping/purchased',   label: '購入済み',   icon: CheckCircle2 },
   { path: '/shopping/unavailable', label: '通販確認',   icon: Globe        },
+  { path: '/shopping/boards',      label: '仲間',       icon: Users        },
 ];
 
 export const ShoppingTabs: React.FC = () => {
@@ -13,7 +14,7 @@ export const ShoppingTabs: React.FC = () => {
   return (
     <nav className="flex gap-0.5 p-1 bg-zinc-900 rounded-full border border-zinc-800/80 w-fit">
       {tabs.map(t => {
-        const active = pathname === t.path;
+        const active = pathname === t.path || (t.path === '/shopping/boards' && pathname.startsWith('/shopping/boards/'));
         return (
           <Link
             key={t.path}

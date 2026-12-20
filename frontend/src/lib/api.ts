@@ -3,6 +3,7 @@ import type {
   Book, Circle, CircleItem, Distribution, DoujinEvent, VenueMap,
   EventTemplate, EventTemplateSummary, EventTemplateAdminView, EventTemplateStatus,
   Faq,
+  BoardDetail, BoardEntryInput, BoardEntryStatus, BoardSummary,
 } from '../types';
 import { auth } from './firebase';
 
@@ -96,6 +97,34 @@ export const circlesApi = {
   delete: (id: string) => req<void>(`/circles/${id}`, { method: 'DELETE' }),
   bulkCreate: (rows: Omit<Circle, 'id' | 'createdAt' | 'updatedAt'>[]) =>
     req<Circle[]>('/circles/bulk', { method: 'POST', body: JSON.stringify(rows) }),
+};
+
+// ── 仲間ボード ─────────────────────────────────────────────────────────────
+export const boardsApi = {
+  list: () => req<BoardSummary[]>('/boards'),
+  get: (id: string) => req<BoardDetail>(`/boards/${id}`),
+  create: (data: { name: string; date?: string | null; nickname?: string }) =>
+    req<BoardDetail>('/boards', { method: 'POST', body: JSON.stringify(data) }),
+  join: (code: string, nickname?: string) =>
+    req<BoardDetail>('/boards/join', { method: 'POST', body: JSON.stringify({ code, nickname }) }),
+  update: (id: string, data: { name?: string; date?: string | null }) =>
+    req<BoardDetail>(`/boards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id: string) => req<void>(`/boards/${id}`, { method: 'DELETE' }),
+  regenerateCode: (id: string) => req<BoardDetail>(`/boards/${id}/code`, { method: 'POST' }),
+  setNickname: (id: string, nickname: string) =>
+    req<BoardDetail>(`/boards/${id}/me`, { method: 'PATCH', body: JSON.stringify({ nickname }) }),
+  /** 自分が抜ける（204）か、作った人がメンバーを外す */
+  removeMember: (id: string, memberId: string) =>
+    req<BoardDetail | undefined>(`/boards/${id}/members/${memberId}`, { method: 'DELETE' }),
+  addEntries: (id: string, entries: BoardEntryInput[]) =>
+    req<{ added: number; skipped: number; board: BoardDetail }>(`/boards/${id}/entries`, {
+      method: 'POST',
+      body: JSON.stringify({ entries }),
+    }),
+  updateEntry: (id: string, entryId: string, data: { status?: BoardEntryStatus; assigneeId?: string | null; note?: string | null }) =>
+    req<BoardDetail>(`/boards/${id}/entries/${entryId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteEntry: (id: string, entryId: string) =>
+    req<BoardDetail>(`/boards/${id}/entries/${entryId}`, { method: 'DELETE' }),
 };
 
 // ── CircleItems ────────────────────────────────────────────────────────────
