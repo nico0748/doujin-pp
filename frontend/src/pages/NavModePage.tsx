@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, CheckCircle, Map, Route } from 'lucide-react';
-import { circlesApi, circleItemsApi } from '../lib/api';
+import { circlesApi, circleItemsApi, venueMapsApi } from '../lib/api';
+import { buildSections, legBetween, loadRoutePoints, locateCircle, prepareMap } from '../lib/routeBuilder';
+import { percentToGraph, type Point } from '../lib/walkable';
+import { RouteMapView, type RouteMapStop } from '../components/map/RouteMapView';
 import type { Circle } from '../types';
 import { Button } from '../components/ui/Button';
 
@@ -24,6 +27,11 @@ const NavModePage: React.FC = () => {
     queryKey: ['circleItems'],
     queryFn: circleItemsApi.list,
   });
+  const { data: venueMaps = [] } = useQuery({ queryKey: ['venueMaps'], queryFn: venueMapsApi.list });
+  const prepared = useMemo(
+    () => venueMaps.filter(m => !eventId || m.eventId === eventId).map(prepareMap),
+    [venueMaps, eventId],
+  );
 
   const circles: Circle[] = allCircles
     .filter(c =>
@@ -87,6 +95,10 @@ const NavModePage: React.FC = () => {
 
   const circle = remaining[0];
   const items = circleItems.filter(i => i.circleId === circle.id);
+  // 直前に回ったサークルから次への線を引く
+  const lastId = handled[handled.length - 1];
+  const lastVisited = lastId ? allCircles.find(c => c.id === lastId) ?? null : null;
+  const nav = navMapFor(circle, lastVisited, prepared);
 
   const variants = {
     enter: (dir: number) => ({ x: dir * 80, opacity: 0 }),
@@ -133,6 +145,21 @@ const NavModePage: React.FC = () => {
       </div>
 
       <div className="text-sm text-zinc-500 mb-2 font-medium tracking-wider uppercase">次はここ！</div>
+
+      {nav && (
+        <div className="mb-3 rounded-2xl border border-zinc-800 overflow-hidden bg-zinc-950 max-h-[40vh] overflow-y-auto">
+          <RouteMapView
+            imageUrl={nav.pm.map.imageDataUrl}
+            alt={`${circle.hall}の会場マップ`}
+            width={nav.pm.width}
+            height={nav.pm.height}
+            legs={nav.legs}
+            stops={nav.stops}
+            start={nav.start}
+            highlightLeg={0}
+          />
+        </div>
+      )}
 
       <AnimatePresence mode="wait" custom={1}>
         <motion.div
@@ -218,5 +245,37 @@ const NavModePage: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * 次のサークルの位置と、直前に回ったサークル（同じマップにいれば）またはスタートからの線。
+ * 位置が分からなければ null（地図は出さない）。
+ */
+function navMapFor(
+  circle: Circle,
+  previous: Circle | null,
+  maps: ReturnType<typeof prepareMap>[],
+): { pm: ReturnType<typeof prepareMap>; legs: ReturnType<typeof legBetween>; stops: RouteMapStop[]; start: Point | null } | null {
+  const [section] = buildSections([circle], maps);
+  const pm = section?.map;
+  if (!pm) return null;
+  const to = locateCircle(pm, circle);
+  if (!to) return null;
+  const stops: RouteMapStop[] = [{ id: circle.id, x: to.x, y: to.y, label: '次', tone: 'current' }];
+  let from: { x: number; y: number } | null = null;
+  if (previous && previous.hall === circle.hall) {
+    const prev = locateCircle(pm, previous);
+    if (prev) {
+      from = prev;
+      stops.unshift({ id: previous.id, x: prev.x, y: prev.y, label: '前', tone: 'done' });
+    }
+  }
+  let start: Point | null = null;
+  if (!from) {
+    start = loadRoutePoints()[pm.map.id]?.start ?? null;
+    if (start) from = percentToGraph(pm, start);
+  }
+  const legs = from ? legBetween(pm, from, to) : [];
+  return { pm, legs, stops, start };
+}
 
 export default NavModePage;
