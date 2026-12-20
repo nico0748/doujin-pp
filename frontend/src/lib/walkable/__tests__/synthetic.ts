@@ -72,3 +72,26 @@ export function hallMap(): Canvas {
   c.glyph(30, 150);
   return c;
 }
+
+/**
+ * 斜めの通路のある会場。左上の部屋 A と右下の部屋 B を、幅約 16px の斜めの通路でつなぐ。
+ *   A: (20,20)-(150,120) / B: (250,180)-(380,280) / 通路: (140,110)→(260,190)
+ */
+export const DIAGONAL = { a: { x: 140, y: 110 }, b: { x: 260, y: 190 }, half: 8 };
+
+export function diagonalMap(): Canvas {
+  const c = new Canvas(400, 300);
+  c.fill(0, 0, 399, 299);
+  c.fill(20, 20, 150, 120, 255);
+  c.fill(250, 180, 380, 280, 255);
+  const { a, b, half } = DIAGONAL;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let y = 0; y < 300; y++) {
+    for (let x = 0; x < 400; x++) {
+      const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / (len * len)));
+      const d = Math.hypot(x - (a.x + t * (b.x - a.x)), y - (a.y + t * (b.y - a.y)));
+      if (d <= half) c.set(x, y, 255);
+    }
+  }
+  return c;
+}

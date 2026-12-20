@@ -21,7 +21,7 @@ export {
 } from './planRoute';
 export { encodeMask, decodeMask, encodeGraph, decodeGraph, type EncodedMask, type EncodedGraph } from './serialize';
 export { GraphRouter } from './shortestPath';
-export { smoothPath, lineOfSight, polylineLength } from './smooth';
+export { smoothPath, orthogonalPath, mergeCollinear, lineOfSight, polylineLength, type OrthogonalOptions } from './smooth';
 export {
   extractSpaces,
   orderIsland,
