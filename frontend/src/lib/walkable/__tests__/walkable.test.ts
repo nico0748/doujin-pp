@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hallMap, Canvas } from './synthetic';
+import { DIAGONAL, diagonalMap, hallMap, Canvas } from './synthetic';
 import { otsuThreshold, toGrayscale } from '../binarize';
 import { distanceTransform } from '../distanceTransform';
 import { thin } from '../skeleton';
@@ -7,7 +7,7 @@ import { extractWalkGraph, percentToGraph } from '../pipeline';
 import { planRoute } from '../planRoute';
 import { cheapestInsertion, heldKarp, heuristicTour, improve, nearestNeighbor, solveTiered, tourCost, type TourProblem } from '../tsp';
 import { decodeGraph, decodeMask, encodeGraph, encodeMask, simplifyPolyline } from '../serialize';
-import { lineOfSight } from '../smooth';
+import { lineOfSight, mergeCollinear, orthogonalPath } from '../smooth';
 import { incidentEdges } from '../graph';
 import type { BinaryImage, Point, WalkGraph } from '../types';
 
@@ -165,6 +165,35 @@ describe('ルート計画', () => {
     }
   });
 
+  it('縦横の通路だけの会場では、経路は縦と横の線分だけになる（斜めに横切らない）', () => {
+    const plan = planRoute(g, {
+      strategy: 'shortest',
+      start: { x: 30, y: 30 },
+      stops: [{ id: 'a', x: 370, y: 250 }, { id: 'b', x: 200, y: 180 }, { id: 'c', x: 45, y: 260 }],
+      walk: result.walk,
+    });
+    expect(plan.order.length).toBe(3);
+    for (const leg of plan.legs) {
+      for (let i = 1; i < leg.points.length; i++) {
+        const a = leg.points[i - 1];
+        const b = leg.points[i];
+        expect(Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it("pathStyle: 'free' なら見通しで斜めに近道できる", () => {
+    const opts = {
+      strategy: 'shortest' as const,
+      start: { x: 30, y: 30 },
+      stops: [{ id: 'a', x: 370, y: 250 }],
+      walk: result.walk,
+    };
+    const free = planRoute(g, { ...opts, pathStyle: 'free' });
+    const ortho = planRoute(g, opts);
+    expect(free.totalLength).toBeLessThan(ortho.totalLength);
+  });
+
   it('最短案は近い順に回り、ゴールを指定するとそこで終わる', () => {
     const plan = planRoute(g, {
       strategy: 'shortest',
@@ -306,5 +335,49 @@ describe('保存形式', () => {
   it('Douglas–Peucker は直線上の点を間引く', () => {
     const pts = Array.from({ length: 20 }, (_, i) => ({ x: i, y: 0 }));
     expect(simplifyPolyline(pts, 0.5)).toEqual([{ x: 0, y: 0 }, { x: 19, y: 0 }]);
+  });
+});
+
+describe('縦横の経路整形', () => {
+  it('斜めの通路では通路に沿って斜めに進み、部屋の中は縦横に動く', () => {
+    const result = extractWalkGraph(diagonalMap().toImage(), { textMaxSizeRatio: 0.03, seed: { x: 15, y: 15 } });
+    const plan = planRoute(result.graph, {
+      strategy: 'shortest',
+      start: { x: 40, y: 40 },
+      stops: [{ id: 'b', x: 360, y: 260 }],
+      walk: result.walk,
+    });
+    expect(plan.unreachable).toEqual([]);
+    const pts = plan.legs[0].points;
+    const { a, b } = DIAGONAL;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const distToCorridor = (p: { x: number; y: number }) => {
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len)));
+      return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
+    };
+    let diagonalLength = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1];
+      const q = pts[i];
+      expect(lineOfSight(result.walk, p, q)).toBe(true);
+      const dx = Math.abs(q.x - p.x);
+      const dy = Math.abs(q.y - p.y);
+      if (Math.min(dx, dy) < 1e-6) continue;
+      // 斜めの線分は斜めの通路の中だけ
+      expect(distToCorridor({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 })).toBeLessThan(14);
+      diagonalLength += Math.hypot(dx, dy);
+    }
+    expect(diagonalLength).toBeGreaterThan(0.7 * len);
+  });
+
+  it('広い場所の斜めの線分は L 字に置き換わる', () => {
+    const walk = { width: 100, height: 100, data: new Uint8Array(100 * 100).fill(1) };
+    const out = orthogonalPath(walk, [{ x: 10, y: 10 }, { x: 80, y: 60 }]);
+    expect(out).toEqual([{ x: 10, y: 10 }, { x: 80, y: 10 }, { x: 80, y: 60 }]);
+  });
+
+  it('一直線に並んだ点と重複点を取り除く', () => {
+    expect(mergeCollinear([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 4 }]))
+      .toEqual([{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 4 }]);
   });
 });

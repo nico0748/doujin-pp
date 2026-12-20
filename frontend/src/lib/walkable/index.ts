@@ -33,7 +33,7 @@ export {
   type VenueWalkData,
 } from './serialize';
 export { GraphRouter } from './shortestPath';
-export { smoothPath, lineOfSight, polylineLength } from './smooth';
+export { smoothPath, orthogonalPath, mergeCollinear, lineOfSight, polylineLength, type OrthogonalOptions } from './smooth';
 export {
   extractSpaces,
   extractSpacesFromInk,

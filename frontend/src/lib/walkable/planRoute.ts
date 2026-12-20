@@ -11,7 +11,7 @@ import type { BinaryImage, Point, WalkEdge, WalkGraph } from './types';
 import { cloneGraph, insertPoi } from './graph';
 import { GraphRouter, type EdgeWeight, type ShortestPathTree } from './shortestPath';
 import { solveTiered, solveTour, type DistanceMatrix } from './tsp';
-import { polylineLength, smoothPath } from './smooth';
+import { orthogonalPath, polylineLength, smoothPath } from './smooth';
 
 export type RouteStrategy = 'shortest' | 'priority' | 'wideAisles';
 
@@ -30,8 +30,13 @@ export interface PlanOptions {
   /** 省略すると最後のサークルで終わる */
   goal?: Point | null;
   stops: RouteStop[];
-  /** 渡すと経路を見通しで平滑化する */
+  /** 渡すと経路を歩行領域に沿って整形する */
   walk?: BinaryImage;
+  /**
+   * 経路の形。'orthogonal'（既定）は縦横の通路では縦横に動き、斜めの通路に沿うときだけ斜め。
+   * 'free' は見通せる点同士を直線で結ぶ（広い場所で斜めに近道する）。
+   */
+  pathStyle?: 'orthogonal' | 'free';
   /** 広い通路優先の強さ（狭い通路の距離を最大で 1 + alpha 倍に見積もる） */
   alpha?: number;
   /** これ以上の幅の通路は割増なし（px, 直径）。省略時は全エッジの幅の 75 パーセンタイル */
@@ -154,7 +159,11 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
     const tree = trees[from]!;
     const toNode = nodeOf(to)!;
     const raw = router.polylineTo(tree, toNode);
-    const points = options.walk ? smoothPath(options.walk, raw.points) : raw.points;
+    const points = !options.walk
+      ? raw.points
+      : options.pathStyle === 'free'
+        ? smoothPath(options.walk, raw.points)
+        : orthogonalPath(options.walk, raw.points);
     const length = options.walk ? polylineLength(points) : raw.length;
     legs.push({ from: idOf(from), to: idOf(to), length, points });
     totalLength += length;
