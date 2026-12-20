@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus, Trash2, Navigation, ChevronDown, ChevronUp, ChevronsUp,
   BookPlus, Check, Calendar, Pencil, FileSpreadsheet, FileDown, PanelLeft, ExternalLink,
-  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, ClipboardList,
+  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, ClipboardList, Megaphone,
 } from 'lucide-react';
 import type { Circle, CircleItem, DoujinEvent, VenueMap, EventTemplate } from '../types';
 import { Button } from '../components/ui/Button';
@@ -23,6 +23,8 @@ import {
 } from '../lib/circlesCsv';
 import type { CircleRow } from '../lib/circlesCsv';
 import { BulkEntryModal } from '../components/shopping/BulkEntryModal';
+import { AnnouncementImportModal, type AnnouncementCircle } from '../components/shopping/AnnouncementImportModal';
+import type { AnnouncementItem } from '../lib/announcementParse';
 import { eventsApi, circlesApi, circleItemsApi, booksApi, venueMapsApi, eventTemplatesApi, ApiError } from '../lib/api';
 import { applyCircleStatusChange, applyItemStatusChange } from '../lib/offlineMutations';
 import { isSafeHttpUrl } from '../lib/url';
@@ -1383,6 +1385,7 @@ interface EventCardProps {
   circleItems: CircleItem[];
   onAddCircle: () => void;
   onBulkAdd: () => void;
+  onAnnouncementAdd: () => void;
   onEditCircle: (circle: Circle) => void;
   onDeleteCircle: (id: string) => void;
   onStatusChange: (id: string, status: Circle['status']) => void;
@@ -1402,7 +1405,7 @@ interface EventCardProps {
 
 const EventCard: React.FC<EventCardProps> = ({
   event, circles, circleItems,
-  onAddCircle, onBulkAdd, onEditCircle, onDeleteCircle, onStatusChange, onItemStatusChange, onReorder, onSortByPriority,
+  onAddCircle, onBulkAdd, onAnnouncementAdd, onEditCircle, onDeleteCircle, onStatusChange, onItemStatusChange, onReorder, onSortByPriority,
   onAddItem, onEditItem, onDeleteItem, onDeleteEvent, onEditEvent, onRequestTemplate,
   expanded, onToggleExpanded,
 }) => {
@@ -1712,6 +1715,14 @@ const EventCard: React.FC<EventCardProps> = ({
             >
               <ClipboardList className="w-3.5 h-3.5" /> まとめて登録
             </button>
+            <button
+              onClick={onAnnouncementAdd}
+              className="py-2 px-3 text-sm text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-lg border border-dashed border-zinc-700 hover:border-zinc-600 transition-all flex items-center justify-center gap-1"
+              title="X の参加告知ポストを貼り付けて登録"
+              aria-label="X の告知から登録"
+            >
+              <Megaphone className="w-3.5 h-3.5" /><span className="hidden sm:inline"> X告知から</span>
+            </button>
           </div>
         </div>
       )}
@@ -1764,6 +1775,7 @@ const ShoppingListPage: React.FC = () => {
   };
   const [addCircleForEvent, setAddCircleForEvent] = useState<string | null>(null);
   const [bulkAddForEvent, setBulkAddForEvent] = useState<string | null>(null);
+  const [announceForEvent, setAnnounceForEvent] = useState<string | null>(null);
   const [editingCircle, setEditingCircle] = useState<Circle | null>(null);
   const [addItemForCircle, setAddItemForCircle] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<CircleItem | null>(null);
@@ -1822,6 +1834,27 @@ const ShoppingListPage: React.FC = () => {
     } catch (err) {
       if (isPlanLimitError(err)) {
         setBulkAddForEvent(null);
+        openUpgrade({ resource: 'circles', limit: err.payload?.limit ?? null, current: err.payload?.current });
+        return;
+      }
+      throw err;
+    }
+  };
+
+  // X の告知から: サークルと頒布物をまとめて作る
+  const handleAnnouncementAdd = async (eventId: string, data: AnnouncementCircle, items: AnnouncementItem[]) => {
+    const maxOrder = Math.max(0, ...(circles ?? []).map(c => c.order));
+    try {
+      const created = await circlesApi.create({ ...data, color: null, eventId, order: maxOrder + 1, status: 'pending' });
+      for (const it of items) {
+        await circleItemsApi.create({ circleId: created.id, title: it.title.trim(), type: it.type, price: it.price ?? 0, quantity: 1 });
+      }
+      queryClient.invalidateQueries({ queryKey: ['circles'] });
+      queryClient.invalidateQueries({ queryKey: ['circleItems'] });
+      setAnnounceForEvent(null);
+    } catch (err) {
+      if (isPlanLimitError(err)) {
+        setAnnounceForEvent(null);
         openUpgrade({ resource: 'circles', limit: err.payload?.limit ?? null, current: err.payload?.current });
         return;
       }
@@ -2318,6 +2351,7 @@ const ShoppingListPage: React.FC = () => {
                 circleItems={allItems}
                 onAddCircle={() => setAddCircleForEvent(event.id)}
                 onBulkAdd={() => setBulkAddForEvent(event.id)}
+                onAnnouncementAdd={() => setAnnounceForEvent(event.id)}
                 onEditCircle={setEditingCircle}
                 onDeleteCircle={handleDeleteCircle}
                 onStatusChange={handleStatusChange}
@@ -2400,6 +2434,14 @@ const ShoppingListPage: React.FC = () => {
             existing={circlesList.filter(c => c.eventId === bulkAddForEvent)}
             onSubmit={rows => handleBulkAdd(bulkAddForEvent, rows)}
             onClose={() => setBulkAddForEvent(null)}
+          />
+        )}
+        {announceForEvent && eventsList.find(e => e.id === announceForEvent) && (
+          <AnnouncementImportModal
+            event={eventsList.find(e => e.id === announceForEvent)!}
+            existing={circlesList.filter(c => c.eventId === announceForEvent)}
+            onSubmit={(data, items) => handleAnnouncementAdd(announceForEvent, data, items)}
+            onClose={() => setAnnounceForEvent(null)}
           />
         )}
         {editingCircle && (

@@ -33,7 +33,7 @@ export interface ParseResult {
   lines: ParsedLine[];
 }
 
-const DASH = '[-‐‑‒–—―ー－]';
+const DASH = '[-‐‑‒–—―ー－−]';
 const DIGIT = '[0-9０-９]';
 const HALL_RE = new RegExp(`^((?:東|西|南|北)${DIGIT}{0,2})(?:ホール)?$|^([A-Za-zＡ-Ｚａ-ｚ0-9０-９]{1,3})ホール$`);
 // [ホール] ブロック [-] 番号 [a|b|ab]
