@@ -73,8 +73,23 @@ function sanitizeColor<T extends Record<string, any>>(data: T): T {
   return out as T;
 }
 
+// day は 1 以上の整数か null、priority は 0〜3 の整数。範囲外は保存しない（day は null、priority は 0）。
+export const MAX_PRIORITY = 3;
+export function sanitizeDayPriority<T extends Record<string, any>>(data: T): T {
+  const out: Record<string, any> = { ...data };
+  if ('day' in out) {
+    const d = Number(out.day);
+    out.day = out.day === null || out.day === '' || !Number.isInteger(d) || d < 1 || d > 31 ? null : d;
+  }
+  if ('priority' in out) {
+    const p = Number(out.priority);
+    out.priority = Number.isInteger(p) && p >= 0 && p <= MAX_PRIORITY ? p : 0;
+  }
+  return out as T;
+}
+
 function prepareCircleData<T extends Record<string, any>>(rest: T): T {
-  return sanitizeColor(coerceOptionalText(normalizeFields(sanitizeCircleInput(rest), CIRCLE_TEXT_FIELDS)));
+  return sanitizeDayPriority(sanitizeColor(coerceOptionalText(normalizeFields(sanitizeCircleInput(rest), CIRCLE_TEXT_FIELDS))));
 }
 
 router.get('/', async (req, res) => {
