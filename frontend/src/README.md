@@ -46,6 +46,7 @@ QueryClientProvider    ← React Query（サーバー状態管理）
 | `/` | BookList（本棚） |
 | `/shopping` | ShoppingListPage（買い物リスト） |
 | `/shopping/nav` | NavModePage（ナビモード） |
+| `/shopping/route` | RouteBuilderPage（巡回ルート作成） |
 | `/map` | MapPage（会場マップ） |
 | `/tools` | ToolsPage（設定・ツール） |
 
