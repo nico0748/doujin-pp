@@ -209,6 +209,22 @@ describe('ルート計画', () => {
     expect(plan.legs[plan.legs.length - 1].to).toBe('goal');
   });
 
+  it('スタート未指定なら端のサークルから歩き始め、往復しない', () => {
+    const plan = planRoute(g, {
+      strategy: 'shortest',
+      stops: [
+        { id: 'mid', x: 200, y: 110 },
+        { id: 'far', x: 300, y: 110 },
+        { id: 'near', x: 100, y: 110 },
+      ],
+    });
+    expect([['near', 'mid', 'far'], ['far', 'mid', 'near']]).toContainEqual(plan.order);
+    expect(plan.legs.length).toBe(2);
+    expect(plan.legs[0].from).not.toBe('start');
+    expect(plan.unreachable).toEqual([]);
+    expect(plan.totalLength).toBeLessThan(260);
+  });
+
   it('重要度優先案は重要度の高いサークルを先に回る', () => {
     const plan = planRoute(g, {
       strategy: 'priority',

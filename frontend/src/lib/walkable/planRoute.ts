@@ -26,7 +26,8 @@ export interface RouteStop {
 
 export interface PlanOptions {
   strategy: RouteStrategy;
-  start: Point;
+  /** 省略すると、最も短く回れるサークルから歩き始める（開始点も最適化する） */
+  start?: Point | null;
   /** 省略すると最後のサークルで終わる */
   goal?: Point | null;
   stops: RouteStop[];
@@ -98,8 +99,9 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   const empty: RoutePlan = { strategy: options.strategy, order: [], legs: [], totalLength: 0, unreachable: options.stops.map(s => s.id) };
   if (graph.edges.length === 0) return empty;
 
-  const startNode = insertPoi(graph, options.start);
-  if (startNode == null) return empty;
+  const freeStart = !options.start;
+  const startNode = options.start ? insertPoi(graph, options.start) : null;
+  if (!freeStart && startNode == null) return empty;
   const stopNodes = options.stops.map(s => insertPoi(graph, s));
   const goalNode = options.goal ? insertPoi(graph, options.goal) : null;
 
@@ -121,7 +123,26 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   }
   const size = k + 2;
   const dist: DistanceMatrix = Array.from({ length: size }, () => new Array(size).fill(Infinity));
-  for (let i = 0; i <= k; i++) {
+  if (freeStart) {
+    // 仮想スタート: 最も重要度の高いサークル（同じなら先頭）と同じ連結成分の
+    // サークルすべてへ距離 0。開路 TSP の始点選びを解に含める。
+    let anchor = -1;
+    for (let i = 1; i <= k; i++) {
+      if (stopNodes[i - 1] == null) continue;
+      if (anchor < 0 || (options.stops[i - 1].priority ?? 0) > (options.stops[anchor - 1].priority ?? 0)) anchor = i;
+    }
+    const t = anchor > 0 ? trees[anchor] : null;
+    if (t) {
+      for (let j = 1; j < size; j++) {
+        const n = nodeOf(j);
+        if (n != null && Number.isFinite(t.dist[n])) {
+          dist[0][j] = 0;
+          dist[j][0] = 0;
+        }
+      }
+    }
+  }
+  for (let i = freeStart ? 1 : 0; i <= k; i++) {
     const t = trees[i];
     if (!t) continue;
     for (let j = 0; j < size; j++) {
@@ -153,7 +174,8 @@ export function planRoute(baseGraph: WalkGraph, options: PlanOptions): RoutePlan
   const idOf = (i: number) => (i === 0 ? START_ID : i <= k ? options.stops[i - 1].id : GOAL_ID);
   const legs: RouteLeg[] = [];
   let totalLength = 0;
-  for (let s = 0; s + 1 < seq.length; s++) {
+  // 仮想スタートからの区間は歩かない
+  for (let s = freeStart ? 1 : 0; s + 1 < seq.length; s++) {
     const from = seq[s];
     const to = seq[s + 1];
     const tree = trees[from]!;

@@ -47,6 +47,10 @@ export interface Circle {
   number: string;
   order: number;
   status: 'pending' | 'bought' | 'soldout';
+  /** 参加日（1 日目 = 1）。未設定は null / undefined */
+  day?: number | null;
+  /** 重要度。0 = 無印, 1 = 銅, 2 = 銀, 3 = 金 */
+  priority?: number;
   /** 色分け用のパレットキー（red, blue, …）。未設定は undefined */
   color?: string | null;
   /** ピンを置いた会場マップのページ（1 始まり）。未設定は 1 ページ目とみなす */
@@ -172,13 +176,4 @@ export interface Distribution {
   updatedAt: number;
 }
 
-export type {
-  Point, Rect, HallArea, BlockNaming,
-  Hall, Block, Space, HallConnection, VenueLayout,
-} from './venueMap';
 
-export type {
-  MapNodeType, MapEdgeType,
-  MapNode, MapEdge, VenueGraph,
-  PathSegment, PathResult,
-} from './pathfinding';

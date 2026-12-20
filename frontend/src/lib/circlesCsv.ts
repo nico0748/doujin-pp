@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import type { Circle, CircleItem } from '../types';
 
 // ---- Column header mapping (Japanese and English) ----
-type CircleRow = Pick<Circle, 'name' | 'author' | 'hall' | 'block' | 'number' | 'status' | 'xUrl'>;
+type CircleRow = Pick<Circle, 'name' | 'author' | 'hall' | 'block' | 'number' | 'status' | 'xUrl' | 'day' | 'priority'>;
 
 const HEADER_MAP: Record<string, keyof CircleRow> = {
   'サークル名': 'name', 'circle': 'name', 'name': 'name',
@@ -12,13 +12,37 @@ const HEADER_MAP: Record<string, keyof CircleRow> = {
   'スペース番号': 'number', 'スペース': 'number', 'number': 'number', 'space': 'number',
   'ステータス': 'status', 'status': 'status',
   'X(Twitter)': 'xUrl', 'x': 'xUrl', 'twitter': 'xUrl', 'xurl': 'xUrl',
+  '参加日': 'day', '日程': 'day', 'day': 'day',
+  '重要度': 'priority', 'priority': 'priority',
 };
+
+/** "2" / "2日目" / "２日目" / "Day2" → 2。読めなければ null */
+export function parseDay(text: string): number | null {
+  const m = /(\d+)/.exec(String(text ?? '').normalize('NFKC'));
+  if (!m) return null;
+  const d = Number(m[1]);
+  return d >= 1 && d <= 31 ? d : null;
+}
+
+const PRIORITY_WORDS: Record<string, number> = {
+  '金': 3, 'gold': 3, '銀': 2, 'silver': 2, '銅': 1, 'bronze': 1, '無印': 0, 'なし': 0, 'none': 0,
+};
+
+/** "金" / "gold" / "3" → 3。読めなければ 0（無印） */
+export function parsePriority(text: string): number {
+  const s = String(text ?? '').normalize('NFKC').trim().toLowerCase();
+  if (s in PRIORITY_WORDS) return PRIORITY_WORDS[s];
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0;
+}
+
+const PRIORITY_NAMES = ['無印', '銅', '銀', '金'];
 
 const VALID_STATUSES = new Set<string>(['pending', 'bought', 'soldout']);
 
-const TEMPLATE_HEADERS = ['サークル名', '作者名', 'ホール', 'ブロック', 'スペース番号', 'ステータス', 'X(Twitter)'];
-const TEMPLATE_EXAMPLE = ['例：TYPE-MOON', '武内崇', '東1', 'A', '01a', 'pending', 'https://x.com/example'];
-const STATUS_NOTE = ['※ステータスは pending / bought / soldout のいずれか。省略すると pending になります。'];
+const TEMPLATE_HEADERS = ['サークル名', '作者名', 'ホール', 'ブロック', 'スペース番号', 'ステータス', 'X(Twitter)', '参加日', '重要度'];
+const TEMPLATE_EXAMPLE = ['例：TYPE-MOON', '武内崇', '東1', 'A', '01a', 'pending', 'https://x.com/example', '1', '金'];
+const STATUS_NOTE = ['※ステータスは pending / bought / soldout のいずれか。省略すると pending になります。参加日は 1・2…（省略可）、重要度は 金 / 銀 / 銅 / 無印（省略すると無印）。'];
 
 // ---- Parser ----
 export function parseCirclesFile(buffer: ArrayBuffer): CircleRow[] {
@@ -42,8 +66,11 @@ export function parseCirclesFile(buffer: ArrayBuffer): CircleRow[] {
     const row: Partial<CircleRow> = {};
     fieldMap.forEach((field, idx) => {
       // status field validated separately below; other fields are strings
-      if (field && field !== 'status') (row as Record<string, string>)[field] = String(cells[idx] ?? '').trim();
-      if (field === 'status') row.status = String(cells[idx] ?? '').trim() as Circle['status'];
+      const raw = String(cells[idx] ?? '').trim();
+      if (field === 'status') row.status = raw as Circle['status'];
+      else if (field === 'day') row.day = parseDay(raw);
+      else if (field === 'priority') row.priority = parsePriority(raw);
+      else if (field) (row as Record<string, string>)[field] = raw;
     });
     if (!row.name) continue; // skip blank rows
     result.push({
@@ -54,6 +81,8 @@ export function parseCirclesFile(buffer: ArrayBuffer): CircleRow[] {
       number: row.number ?? '',
       status: VALID_STATUSES.has(row.status ?? '') ? (row.status as Circle['status']) : 'pending',
       xUrl:   row.xUrl || undefined,
+      day:    row.day ?? null,
+      priority: row.priority ?? 0,
     });
   }
 
@@ -83,6 +112,8 @@ export function parseCirclesJson(json: string): CircleRow[] {
       number: String(r.number ?? ''),
       status: VALID_STATUSES.has(r.status ?? '') ? (r.status as Circle['status']) : 'pending',
       xUrl:   r.xUrl || undefined,
+      day:    r.day != null ? parseDay(String(r.day)) : null,
+      priority: r.priority != null ? parsePriority(String(r.priority)) : 0,
     }));
 }
 
@@ -107,6 +138,8 @@ function circlesToRows(circles: Circle[]): Record<string, string | number>[] {
     'スペース番号': c.number,
     'ステータス':   c.status,
     'X(Twitter)':  c.xUrl ?? '',
+    '参加日':       c.day ?? '',
+    '重要度':       PRIORITY_NAMES[c.priority ?? 0] ?? '無印',
   }));
 }
 
@@ -127,7 +160,7 @@ export function exportCirclesExcel(circles: Circle[]): void {
   const rows = circlesToRows(circles);
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [
-    { wch: 24 }, { wch: 16 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 32 },
+    { wch: 24 }, { wch: 16 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 32 }, { wch: 8 }, { wch: 8 },
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '買い物リスト');
@@ -150,7 +183,7 @@ export function downloadCirclesTemplate(): void {
 
   // Column widths
   ws['!cols'] = [
-    { wch: 24 }, { wch: 16 }, { wch: 16 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 32 },
+    { wch: 24 }, { wch: 16 }, { wch: 16 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 32 }, { wch: 8 }, { wch: 8 },
   ];
 
   const wb = XLSX.utils.book_new();

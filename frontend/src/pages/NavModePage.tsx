@@ -6,18 +6,15 @@ import { ArrowLeft, CheckCircle, Map, Route } from 'lucide-react';
 import { circlesApi, circleItemsApi } from '../lib/api';
 import type { Circle } from '../types';
 import { Button } from '../components/ui/Button';
-import { useVenueGraph, applyOptimalRoute, EVENT_KEY } from '../hooks/useVenueRoute';
 
 const NavModePage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const eventId = searchParams.get('eventId');
-  const [optimizing, setOptimizing] = useState(false);
-  const eventCode = localStorage.getItem(EVENT_KEY) ?? 'c105';
-  const graph = useVenueGraph(eventCode);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [done, setDone] = useState(false);
+  // このナビで回り終えた（買った・完売・スキップ）サークル。買った・完売のサークルは
+  // 再取得で一覧から消えるため、添字ではなく id で「次」を決める。
+  const [handled, setHandled] = useState<string[]>([]);
 
   const { data: allCircles = [], isLoading } = useQuery({
     queryKey: ['circles'],
@@ -37,7 +34,7 @@ const NavModePage: React.FC = () => {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<Circle> }) =>
-      circlesApi.update(id, data),
+      circlesApi.update(id, { ...data, updatedAt: Date.now() }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['circles'] }),
   });
 
@@ -45,41 +42,29 @@ const NavModePage: React.FC = () => {
     return <div className="flex items-center justify-center min-h-screen text-zinc-400">読み込み中…</div>;
   }
 
-  const total = circles.length;
-
-  const handleOptimizeRoute = async () => {
-    if (!graph || circles.length === 0) return;
-    setOptimizing(true);
-    try {
-      await applyOptimalRoute(graph, circles);
-      await queryClient.invalidateQueries({ queryKey: ['circles'] });
-      setCurrentIndex(0);
-    } finally {
-      setOptimizing(false);
-    }
-  };
+  const remaining = circles.filter(c => !handled.includes(c.id));
+  const total = handled.length + remaining.length;
+  const position = handled.length + 1;
 
   const handleAction = async (status: Circle['status']) => {
-    const circle = circles[currentIndex];
+    const circle = remaining[0];
     if (!circle) return;
-    await updateMutation.mutateAsync({ id: circle.id, data: { status, updatedAt: Date.now() } });
-    if (currentIndex + 1 >= total) {
-      setDone(true);
-    } else {
-      setCurrentIndex(i => i + 1);
+    setHandled(h => [...h, circle.id]);
+    try {
+      await updateMutation.mutateAsync({ id: circle.id, data: { status } });
+    } catch {
+      // 保存できなかったら、そのサークルに戻る
+      setHandled(h => h.filter(id => id !== circle.id));
     }
   };
 
   const handleSkip = () => {
     // ステータスは変更せず（pending 維持）、次のサークルへ進む
-    if (currentIndex + 1 >= total) {
-      setDone(true);
-    } else {
-      setCurrentIndex(i => i + 1);
-    }
+    const circle = remaining[0];
+    if (circle) setHandled(h => [...h, circle.id]);
   };
 
-  if (done || total === 0) {
+  if (remaining.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] px-4 text-center">
         <motion.div
@@ -100,7 +85,7 @@ const NavModePage: React.FC = () => {
     );
   }
 
-  const circle = circles[currentIndex];
+  const circle = remaining[0];
   const items = circleItems.filter(i => i.circleId === circle.id);
 
   const variants = {
@@ -120,15 +105,14 @@ const NavModePage: React.FC = () => {
           <span className="text-sm">戻る</span>
         </button>
         <div className="flex items-center gap-3">
-          <button
-            onClick={handleOptimizeRoute}
-            disabled={optimizing || !graph}
-            className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 disabled:opacity-40 transition-colors"
-            title="ルート最適化"
+          <Link
+            to={`/shopping/route${eventId ? `?eventId=${eventId}` : ''}`}
+            className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 transition-colors"
+            title="巡回ルートを作り直す"
           >
             <Route className="w-3.5 h-3.5" />
-            {optimizing ? '計算中' : '最適化'}
-          </button>
+            ルート
+          </Link>
           <Link
             to={`/map?hall=${encodeURIComponent(circle.hall)}&highlight=${circle.id}`}
             className="flex items-center gap-1 text-xs text-zinc-500 hover:text-emerald-500 transition-colors"
@@ -136,14 +120,14 @@ const NavModePage: React.FC = () => {
             <Map className="w-3.5 h-3.5" />
             マップ
           </Link>
-          <span className="text-sm text-zinc-500">{currentIndex + 1} / {total}</span>
+          <span className="text-sm text-zinc-500">{position} / {total}</span>
         </div>
       </div>
 
       <div className="w-full h-1.5 bg-zinc-800 rounded-full mb-6 overflow-hidden">
         <motion.div
           className="h-full bg-emerald-500 rounded-full"
-          animate={{ width: `${((currentIndex + 1) / total) * 100}%` }}
+          animate={{ width: `${(position / total) * 100}%` }}
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       </div>
