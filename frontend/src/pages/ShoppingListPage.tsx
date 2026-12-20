@@ -21,7 +21,7 @@ import {
   parseCirclesFile, parseCirclesJson, downloadCirclesTemplate,
   exportCirclesJson, exportCirclesCsv, exportCirclesExcel,
 } from '../lib/circlesCsv';
-import type { CircleRow } from '../lib/circlesCsv';
+import type { ImportCircleRow } from '../lib/webCatalogChecklist';
 import { BulkEntryModal } from '../components/shopping/BulkEntryModal';
 import { AnnouncementImportModal, type AnnouncementCircle } from '../components/shopping/AnnouncementImportModal';
 import type { AnnouncementItem } from '../lib/announcementParse';
@@ -1834,7 +1834,7 @@ const ShoppingListPage: React.FC = () => {
   };
 
   // まとめて登録: 即売会の末尾に順番どおり追加する
-  const handleBulkAdd = async (eventId: string, rows: CircleRow[]) => {
+  const handleBulkAdd = async (eventId: string, rows: ImportCircleRow[]) => {
     const sameEvent = (circles ?? []).filter(c => c.eventId === eventId);
     const baseOrder = Math.max(0, ...sameEvent.map(c => c.order)) + 1;
     try {
