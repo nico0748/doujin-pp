@@ -180,4 +180,71 @@ export interface Distribution {
   updatedAt: number;
 }
 
+// ── 仲間ボード ───────────────────────────────────────────────
 
+export type BoardEntryStatus = 'pending' | 'bought' | 'soldout';
+
+export interface BoardMember {
+  /** ボード内での ID（ユーザーの ID ではない） */
+  id: string;
+  nickname: string;
+  isOwner: boolean;
+  joinedAt: number;
+}
+
+export interface BoardEntry {
+  id: string;
+  name: string;
+  author: string;
+  hall: string;
+  block: string;
+  number: string;
+  day: number | null;
+  note: string | null;
+  status: BoardEntryStatus;
+  /** 担当（BoardMember.id） */
+  assigneeId: string | null;
+  addedById: string;
+  updatedById: string | null;
+  /** 自分の買い物リストから追加したときの元サークル（自分が追加したものだけ入る） */
+  sourceCircleId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BoardSummary {
+  id: string;
+  name: string;
+  date: string | null;
+  isOwner: boolean;
+  memberCount: number;
+  entryCount: number;
+  boughtCount: number;
+  soldoutCount: number;
+  updatedAt: number;
+}
+
+export interface BoardDetail {
+  id: string;
+  name: string;
+  code: string;
+  date: string | null;
+  isOwner: boolean;
+  /** 自分の BoardMember.id */
+  me: string;
+  members: BoardMember[];
+  entries: BoardEntry[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BoardEntryInput {
+  name: string;
+  author?: string;
+  hall?: string;
+  block?: string;
+  number?: string;
+  day?: number | null;
+  note?: string | null;
+  sourceCircleId?: string | null;
+}

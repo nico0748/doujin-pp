@@ -238,3 +238,62 @@ model AdminAuditLog {
   @@index([actorUid])
   @@index([targetUid])
 }
+
+// ── 仲間ボード ──────────────────────────────────────────────
+// 一緒に回る仲間と「どのサークルを誰が買うか」「買えた・完売」を共有する。
+// 招待コードを知っている人だけが参加できる。所有者の買い物リストとは別のデータで、
+// 自分のリストへの反映は各自が自分で行う（他人のリストは書き換えない）。
+model Board {
+  id        String        @id @default(uuid())
+  // 招待コード（紛らわしい文字を除いた 8 文字）。作り直すと古いコードでは参加できなくなる。
+  code      String        @unique
+  name      String
+  ownerId   String
+  // 開催日（表示用、YYYY-MM-DD）
+  date      String?
+  members   BoardMember[]
+  entries   BoardEntry[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([ownerId])
+}
+
+model BoardMember {
+  // 他のメンバーに見せる ID。Firebase の uid は外に出さない。
+  id       String   @id @default(uuid())
+  board    Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId  String
+  userId   String
+  nickname String
+  joinedAt DateTime @default(now())
+
+  @@unique([boardId, userId])
+  @@index([userId])
+}
+
+model BoardEntry {
+  id             String   @id @default(uuid())
+  board          Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId        String
+  name           String
+  author         String   @default("")
+  hall           String   @default("")
+  block          String   @default("")
+  number         String   @default("")
+  day            Int?
+  note           String?
+  // pending（まだ）/ bought（買えた）/ soldout（完売）
+  status         String   @default("pending")
+  // 担当（BoardMember.id）。null は担当なし
+  assigneeId     String?
+  // 追加した人・最後に状態を変えた人（BoardMember.id）
+  addedById      String
+  updatedById    String?
+  // 自分の買い物リストのサークルから追加したときの元 Circle.id（追加した本人にだけ意味がある）
+  sourceCircleId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([boardId])
+}
