@@ -23,6 +23,7 @@ import {
 } from '../lib/circlesCsv';
 import type { CircleRow } from '../lib/circlesCsv';
 import { BulkEntryModal } from '../components/shopping/BulkEntryModal';
+import { OfflinePackCard } from '../components/shopping/OfflinePackCard';
 import { AnnouncementImportModal, type AnnouncementCircle } from '../components/shopping/AnnouncementImportModal';
 import type { AnnouncementItem } from '../lib/announcementParse';
 import { spaceLabel } from '../lib/myCircle';
@@ -2354,6 +2355,8 @@ const ShoppingListPage: React.FC = () => {
       <div className="mb-4">
         <ShoppingTabs />
       </div>
+
+      {eventsList.length > 0 && <OfflinePackCard events={eventsList} />}
 
       {eventsList.length === 0 && orphanCircles.length === 0 ? (
         <div className="text-center py-16 text-zinc-500">

@@ -24,6 +24,7 @@ import {
   type BoardFilter,
 } from '../lib/board';
 import { applyCircleStatusChange } from '../lib/offlineMutations';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import type { BoardDetail, BoardEntry, BoardEntryInput, BoardEntryStatus, Circle } from '../types';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -162,7 +163,9 @@ const EntryRow: React.FC<{
   onStatus: (s: BoardEntryStatus) => void;
   onAssign: (memberId: string | null) => void;
   onDelete: () => void;
-}> = ({ entry, board, now, onStatus, onAssign, onDelete }) => {
+  /** オフラインなど、変更できないとき */
+  readOnly: boolean;
+}> = ({ entry, board, now, onStatus, onAssign, onDelete, readOnly }) => {
   const names = new Map(board.members.map(m => [m.id, m.nickname]));
   const updater = entry.updatedById ? names.get(entry.updatedById) ?? '抜けた人' : null;
   const canDelete = board.isOwner || entry.addedById === board.me;
@@ -191,6 +194,7 @@ const EntryRow: React.FC<{
             <select
               value={entry.assigneeId ?? ''}
               onChange={e => onAssign(e.target.value || null)}
+              disabled={readOnly}
               aria-label="担当"
               className={clsx('bg-transparent focus:outline-none', entry.assigneeId === board.me ? 'text-sky-300' : entry.assigneeId ? 'text-zinc-300' : 'text-zinc-500')}
             >
@@ -203,7 +207,7 @@ const EntryRow: React.FC<{
           {entry.status !== 'pending' && updater && (
             <span>{updater} ・ {timeAgo(entry.updatedAt, now)}</span>
           )}
-          {canDelete && (
+          {canDelete && !readOnly && (
             <button onClick={onDelete} className="ml-auto text-zinc-600 hover:text-red-400" aria-label="ボードから外す">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -213,9 +217,10 @@ const EntryRow: React.FC<{
       <div className="flex flex-col gap-1.5 flex-shrink-0">
         <button
           onClick={() => onStatus(entry.status === 'bought' ? 'pending' : 'bought')}
+          disabled={readOnly}
           aria-pressed={entry.status === 'bought'}
           className={clsx(
-            'flex items-center justify-center gap-1 w-20 h-8 rounded-lg text-xs font-semibold border transition-colors',
+            'flex items-center justify-center gap-1 w-20 h-8 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50',
             entry.status === 'bought' ? 'bg-emerald-500 border-emerald-500 text-zinc-950' : 'border-zinc-700 text-zinc-300 hover:border-emerald-500 hover:text-emerald-300',
           )}
         >
@@ -223,9 +228,10 @@ const EntryRow: React.FC<{
         </button>
         <button
           onClick={() => onStatus(entry.status === 'soldout' ? 'pending' : 'soldout')}
+          disabled={readOnly}
           aria-pressed={entry.status === 'soldout'}
           className={clsx(
-            'flex items-center justify-center gap-1 w-20 h-8 rounded-lg text-xs font-semibold border transition-colors',
+            'flex items-center justify-center gap-1 w-20 h-8 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50',
             entry.status === 'soldout' ? 'bg-red-500 border-red-500 text-white' : 'border-zinc-700 text-zinc-400 hover:border-red-500 hover:text-red-300',
           )}
         >
@@ -244,7 +250,8 @@ const BoardPage: React.FC = () => {
   const queryClient = useQueryClient();
   const key = ['board', id];
 
-  const { data: board, error, isLoading, isFetching, refetch } = useQuery({
+  const online = useOnlineStatus();
+  const { data: board, error, isLoading, isFetching, refetch, dataUpdatedAt } = useQuery({
     queryKey: key,
     queryFn: () => boardsApi.get(id),
     refetchInterval: POLL_MS,
@@ -422,6 +429,12 @@ const BoardPage: React.FC = () => {
         </div>
       </div>
 
+      {!online && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 text-sm text-amber-100">
+          オフラインです。最後に取得した状態（{timeAgo(dataUpdatedAt, now)}）を表示しています。変更はつながってからできます。
+        </div>
+      )}
+
       {/* 招待 */}
       <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 flex items-center gap-3 flex-wrap">
         <div className="flex-1 min-w-0">
@@ -535,7 +548,7 @@ const BoardPage: React.FC = () => {
           {plan.toBoard.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="flex-1 text-sky-100">自分のリストで買えた・完売のサークルが {plan.toBoard.length} 件、ボードではまだです。</span>
-              <Button size="sm" variant="outline" onClick={pushToBoard} isLoading={syncing}>
+              <Button size="sm" variant="outline" onClick={pushToBoard} isLoading={syncing} disabled={!online}>
                 <ArrowUpFromLine className="w-4 h-4 mr-1" />ボードに反映
               </Button>
             </div>
@@ -548,10 +561,10 @@ const BoardPage: React.FC = () => {
         <AddManualForm onAdd={e => addMutation.mutate([e])} busy={addMutation.isPending} onCancel={() => setAdding(null)} />
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" size="sm" onClick={() => setAdding('list')}>
+          <Button variant="outline" size="sm" onClick={() => setAdding('list')} disabled={!online}>
             <ListPlus className="w-4 h-4 mr-1.5" />自分のリストから
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setAdding('manual')}>
+          <Button variant="outline" size="sm" onClick={() => setAdding('manual')} disabled={!online}>
             <PenLine className="w-4 h-4 mr-1.5" />手入力で追加
           </Button>
         </div>
@@ -633,6 +646,7 @@ const BoardPage: React.FC = () => {
               onStatus={status => entryMutation.mutate({ entryId: e.id, status })}
               onAssign={assigneeId => entryMutation.mutate({ entryId: e.id, assigneeId })}
               onDelete={() => deleteEntryMutation.mutate(e.id)}
+              readOnly={!online}
             />
           ))}
         </ul>
