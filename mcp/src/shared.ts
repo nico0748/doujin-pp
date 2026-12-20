@@ -82,6 +82,8 @@ export const CIRCLE_COLOR_KEYS = [
 ] as const;
 
 /** 一覧レスポンスで使うサークルの要約 */
+const PRIORITY_NAMES = ['無印', '銅', '銀', '金'];
+
 export function circleSummary(c: Circle) {
   return {
     id: c.id,
@@ -89,6 +91,8 @@ export function circleSummary(c: Circle) {
     author: c.author,
     location: spaceLabel(c),
     status: c.status,
+    day: c.day ?? null,
+    priority: PRIORITY_NAMES[c.priority ?? 0] ?? '無印',
     color: c.color ?? null,
     xUrl: c.xUrl ?? null,
     pinned: c.mapX != null && c.mapY != null,

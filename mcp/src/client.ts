@@ -26,6 +26,10 @@ export interface Circle {
   number: string;
   order: number;
   status: 'pending' | 'bought' | 'soldout';
+  /** 参加日（1 日目 = 1）。未設定は null */
+  day?: number | null;
+  /** 重要度。0 = 無印, 1 = 銅, 2 = 銀, 3 = 金 */
+  priority?: number;
   /** 色分け用のパレットキー（red, blue, …）。未設定は null */
   color?: string | null;
   xUrl?: string;

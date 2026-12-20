@@ -10,6 +10,12 @@ const itemSchema = z.object({
   coverUrl: z.string().url().optional().describe('表紙画像の URL'),
 });
 
+const dayField = z.number().int().min(1).max(31).nullable().optional()
+  .describe('参加日（1 日目なら 1）。複数日の即売会で、そのサークルが出る日。null で未設定に戻す');
+const priorityField = z.enum(['none', 'bronze', 'silver', 'gold']).optional()
+  .describe('重要度。gold=金 / silver=銀 / bronze=銅 / none=無印。巡回ルートの「重要度優先」で金から先に回る');
+const PRIORITY_VALUE = { none: 0, bronze: 1, silver: 2, gold: 3 } as const;
+
 const colorField = z.enum(CIRCLE_COLOR_KEYS).nullable().optional()
   .describe(
     'サークルの色分け。ジャンル分けや、代理購入と自分用の区別に使う。' +
@@ -61,10 +67,12 @@ export const registerCircleTools: ToolModule = (server, client) => {
         number: z.string().optional().describe('スペース番号（例: 01a）'),
         xUrl: z.string().url().optional().describe('サークルの X の URL'),
         color: colorField,
+        day: dayField,
+        priority: priorityField,
         items: z.array(itemSchema).optional().describe('購入予定の頒布物'),
       },
     },
-    async ({ event, name, author, hall, block, number, xUrl, color, items }) => guard(async () => {
+    async ({ event, name, author, hall, block, number, xUrl, color, day, priority, items }) => guard(async () => {
       const target = await resolveEvent(client, event);
       const existing = await client.listCircles();
 
@@ -79,6 +87,8 @@ export const registerCircleTools: ToolModule = (server, client) => {
         order: nextOrder(existing, target.id),
         status: 'pending',
         ...(color !== undefined ? { color } : {}),
+        ...(day !== undefined ? { day } : {}),
+        ...(priority !== undefined ? { priority: PRIORITY_VALUE[priority] } : {}),
         ...(xUrl ? { xUrl } : {}),
       });
 
@@ -111,7 +121,7 @@ export const registerCircleTools: ToolModule = (server, client) => {
       title: 'サークルを更新',
       description:
         'サークルの情報を変更する。指定した項目だけが更新される。\n' +
-        '購入状況（status）と色（color）もここで変える。' +
+        '購入状況（status）、色（color）、参加日（day）、重要度（priority）もここで変える。' +
         '「買えた」なら status=bought、「完売だった」なら status=soldout。',
       inputSchema: {
         circleId: z.string().min(1).describe('list_circles で得たサークル ID'),
@@ -122,12 +132,17 @@ export const registerCircleTools: ToolModule = (server, client) => {
         number: z.string().optional(),
         xUrl: z.string().url().optional(),
         color: colorField,
+        day: dayField,
+        priority: priorityField,
         status: z.enum(['pending', 'bought', 'soldout']).optional()
           .describe('購入状況。pending=未購入 / bought=購入済 / soldout=完売'),
       },
     },
-    async ({ circleId, ...patch }) => guard(async () => {
-      const updated = await client.updateCircle(circleId, patch);
+    async ({ circleId, priority, ...patch }) => guard(async () => {
+      const updated = await client.updateCircle(circleId, {
+        ...patch,
+        ...(priority !== undefined ? { priority: PRIORITY_VALUE[priority] } : {}),
+      });
       return circleSummary(updated);
     }),
   );

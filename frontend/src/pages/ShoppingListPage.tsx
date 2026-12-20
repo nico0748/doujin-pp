@@ -13,6 +13,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Dialog } from '../components/ui/Dialog';
 import { CircleColorPicker } from '../components/shopping/CircleColorPicker';
+import { DayPriorityFields } from '../components/shopping/DayPriorityFields';
+import { dayLabel, priorityLevel, sortByPriority } from '../lib/circlePriority';
 import { colorHex, colorLabel, CIRCLE_COLORS } from '../lib/circleColors';
 import { PageSidebar } from '../components/layout/PageSidebar';
 import {
@@ -227,8 +229,20 @@ const CircleCard: React.FC<CircleCardProps> = ({
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <div className="text-xs text-zinc-500 font-mono mb-0.5">
-                {circle.hall} {circle.block}-{circle.number}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 font-mono mb-0.5">
+                <span>{circle.hall} {circle.block}-{circle.number}</span>
+                {circle.day != null && (
+                  <span className="px-1.5 py-px rounded bg-zinc-800 text-zinc-300 font-sans">{dayLabel(circle.day)}</span>
+                )}
+                {(circle.priority ?? 0) > 0 && (
+                  <span
+                    className="px-1.5 py-px rounded font-sans font-bold text-zinc-950"
+                    style={{ backgroundColor: priorityLevel(circle.priority).hex ?? undefined }}
+                    title={`重要度: ${priorityLevel(circle.priority).label}`}
+                  >
+                    {priorityLevel(circle.priority).label}
+                  </span>
+                )}
               </div>
               <h3 className="font-bold text-zinc-100 text-base leading-tight">{circle.name}</h3>
               <p className="text-sm text-zinc-400">{circle.author}</p>
@@ -438,6 +452,8 @@ interface AddCircleModalProps {
 const AddCircleModal: React.FC<AddCircleModalProps> = ({ onAdd, onClose, colorLabels }) => {
   const [form, setForm] = useState({ name: '', author: '', hall: '', block: '', number: '', xUrl: '' });
   const [color, setColor] = useState<string | null>(null);
+  const [day, setDay] = useState<number | null>(null);
+  const [priority, setPriority] = useState(0);
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
@@ -449,7 +465,7 @@ const AddCircleModal: React.FC<AddCircleModalProps> = ({ onAdd, onClose, colorLa
       alert('XのURLは、http:// または https:// から始まるURLを入力してください。');
       return;
     }
-    onAdd({ ...rest, color, ...(xUrl ? { xUrl } : {}) });
+    onAdd({ ...rest, color, day, priority, ...(xUrl ? { xUrl } : {}) });
     onClose();
   };
 
@@ -507,6 +523,7 @@ const AddCircleModal: React.FC<AddCircleModalProps> = ({ onAdd, onClose, colorLa
             <label htmlFor="circle-x-url" className="block text-sm text-zinc-400 mb-1">XのプロフィールURL</label>
             <Input id="circle-x-url" name="xUrl" value={form.xUrl} onChange={handleChange} placeholder="https://x.com/example" />
           </div>
+          <DayPriorityFields day={day} priority={priority} onDayChange={setDay} onPriorityChange={setPriority} />
           <div>
             <span className="block text-sm text-zinc-400 mb-1.5">色</span>
             <CircleColorPicker value={color} onChange={setColor} labels={colorLabels} />
@@ -534,6 +551,8 @@ interface EditCircleModalProps {
 
 const EditCircleModal: React.FC<EditCircleModalProps> = ({ circle, onSave, onClose, colorLabels }) => {
   const [color, setColor] = useState<string | null>(circle.color ?? null);
+  const [day, setDay] = useState<number | null>(circle.day ?? null);
+  const [priority, setPriority] = useState(circle.priority ?? 0);
   const [form, setForm] = useState({
     name: circle.name,
     author: circle.author,
@@ -553,7 +572,7 @@ const EditCircleModal: React.FC<EditCircleModalProps> = ({ circle, onSave, onClo
       alert('XのURLは、http:// または https:// から始まるURLを入力してください。');
       return;
     }
-    onSave(circle.id, { ...rest, color, xUrl: xUrl || undefined });
+    onSave(circle.id, { ...rest, color, day, priority, xUrl: xUrl || undefined });
     onClose();
   };
 
@@ -587,6 +606,7 @@ const EditCircleModal: React.FC<EditCircleModalProps> = ({ circle, onSave, onClo
             <label className="block text-sm text-zinc-400 mb-1">XのプロフィールURL</label>
             <Input name="xUrl" value={form.xUrl} onChange={handleChange} placeholder="https://x.com/example" />
           </div>
+          <DayPriorityFields day={day} priority={priority} onDayChange={setDay} onPriorityChange={setPriority} />
           <div>
             <span className="block text-sm text-zinc-400 mb-1.5">色</span>
             <CircleColorPicker value={color} onChange={setColor} labels={colorLabels} />
@@ -1365,6 +1385,7 @@ interface EventCardProps {
   onStatusChange: (id: string, status: Circle['status']) => void;
   onItemStatusChange: (itemId: string, status: CircleItem['status']) => void;
   onReorder: (id: string, dir: 'top' | 'up' | 'down') => void;
+  onSortByPriority: () => void;
   onAddItem: (circleId: string) => void;
   onEditItem: (item: CircleItem) => void;
   onDeleteItem: (itemId: string) => void;
@@ -1378,10 +1399,19 @@ interface EventCardProps {
 
 const EventCard: React.FC<EventCardProps> = ({
   event, circles, circleItems,
-  onAddCircle, onEditCircle, onDeleteCircle, onStatusChange, onItemStatusChange, onReorder,
+  onAddCircle, onEditCircle, onDeleteCircle, onStatusChange, onItemStatusChange, onReorder, onSortByPriority,
   onAddItem, onEditItem, onDeleteItem, onDeleteEvent, onEditEvent, onRequestTemplate,
   expanded, onToggleExpanded,
 }) => {
+  // 参加日での絞り込み。undefined = 全日程、null = 日程未設定のサークルだけ。
+  const [dayFilter, setDayFilter] = useState<number | null | undefined>(undefined);
+  const dayCounts = useMemo(() => {
+    const counts = new Map<number | null, number>();
+    for (const c of circles) counts.set(c.day ?? null, (counts.get(c.day ?? null) ?? 0) + 1);
+    if (counts.size <= 1 && counts.has(null)) return [];
+    return [...counts.entries()].sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
+  }, [circles]);
+  const hasPriority = circles.some(c => (c.priority ?? 0) > 0);
   // 色での絞り込み。undefined = 全て、null = 色未設定のサークルだけ。
   // 「全て」と「未設定」は別の状態なので、両方を null で表さないこと。
   const [colorFilter, setColorFilter] = useState<string | null | undefined>(undefined);
@@ -1406,9 +1436,9 @@ const EventCard: React.FC<EventCardProps> = ({
     return ordered;
   }, [circles, event.colorLabels]);
 
-  const visibleCircles = colorFilter === undefined
-    ? circles
-    : circles.filter(c => (c.color ?? null) === colorFilter);
+  const visibleCircles = circles
+    .filter(c => colorFilter === undefined || (c.color ?? null) === colorFilter)
+    .filter(c => dayFilter === undefined || (c.day ?? null) === dayFilter);
 
   const pendingTotal = circles
     .filter(c => c.status === 'pending')
@@ -1591,10 +1621,57 @@ const EventCard: React.FC<EventCardProps> = ({
             </div>
           )}
 
+          {(dayCounts.length > 0 || hasPriority) && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="参加日で絞り込み">
+              {dayCounts.length > 0 && (
+                <>
+                  <button
+                    onClick={() => setDayFilter(undefined)}
+                    aria-pressed={dayFilter === undefined}
+                    className={clsx(
+                      'px-2.5 py-1 text-xs rounded-full border transition-colors',
+                      dayFilter === undefined
+                        ? 'bg-zinc-100 text-zinc-900 border-zinc-100'
+                        : 'border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:border-zinc-500',
+                    )}
+                  >
+                    全日程
+                  </button>
+                  {dayCounts.map(([d, count]) => (
+                    <button
+                      key={d ?? 'none'}
+                      onClick={() => setDayFilter(dayFilter === d ? undefined : d)}
+                      aria-pressed={dayFilter === d}
+                      className={clsx(
+                        'px-2.5 py-1 text-xs rounded-full border transition-colors',
+                        dayFilter === d
+                          ? 'bg-zinc-100 text-zinc-900 border-zinc-100'
+                          : 'border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:border-zinc-500',
+                      )}
+                    >
+                      {dayLabel(d)} {count}
+                    </button>
+                  ))}
+                </>
+              )}
+              {hasPriority && (
+                <button
+                  onClick={() => {
+                    if (window.confirm('金→銀→銅→無印の順に並べ替えます。同じ重要度の中は今の順番のままです。よろしいですか？')) onSortByPriority();
+                  }}
+                  className="ml-auto px-2.5 py-1 text-xs rounded-full border border-amber-500/50 text-amber-300 hover:bg-amber-500/10 transition-colors"
+                  title="重要度の高い順に並べ替える"
+                >
+                  重要度順に並べる
+                </button>
+              )}
+            </div>
+          )}
+
           {circles.length === 0 ? (
             <p className="text-sm text-zinc-600 italic">サークルがまだありません</p>
           ) : visibleCircles.length === 0 ? (
-            <p className="text-sm text-zinc-600 italic">この色のサークルはありません</p>
+            <p className="text-sm text-zinc-600 italic">条件に合うサークルはありません</p>
           ) : (
             <AnimatePresence mode="popLayout">
               {visibleCircles.map(circle => (
@@ -1791,6 +1868,21 @@ const ShoppingListPage: React.FC = () => {
         circlesApi.update(next.id, { order: curr.order }),
       ]);
     }
+    queryClient.invalidateQueries({ queryKey: ['circles'] });
+  };
+
+  /** 即売会のサークルを重要度の高い順に並べ替え、order を 1 から振り直す */
+  const handleSortByPriority = async (eventId: string) => {
+    const eventCircles = circlesList
+      .filter(c => c.eventId === eventId)
+      .sort((a, b) => a.order - b.order);
+    const sorted = sortByPriority(eventCircles);
+    await Promise.all(
+      sorted
+        .map((c, i) => ({ c, order: i + 1 }))
+        .filter(({ c, order }) => c.order !== order)
+        .map(({ c, order }) => circlesApi.update(c.id, { order })),
+    );
     queryClient.invalidateQueries({ queryKey: ['circles'] });
   };
 
@@ -2199,6 +2291,7 @@ const ShoppingListPage: React.FC = () => {
                 onStatusChange={handleStatusChange}
                 onItemStatusChange={handleItemStatusChange}
                 onReorder={(id, dir) => handleReorder(id, dir, event.id)}
+                onSortByPriority={() => handleSortByPriority(event.id)}
                 onAddItem={setAddItemForCircle}
                 onEditItem={setEditingItem}
                 onDeleteItem={handleDeleteItem}

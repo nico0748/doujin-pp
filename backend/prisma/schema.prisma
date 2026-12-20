@@ -60,6 +60,10 @@ model Circle {
   number       String
   order        Int
   status       String
+  // 参加日（1 日目 = 1）。即売会が 1 日だけなら null のまま。
+  day          Int?
+  // 重要度。0 = 無印, 1 = 銅, 2 = 銀, 3 = 金。ルートの「重要度優先」で大きいほど先に回る。
+  priority     Int          @default(0)
   // サークルの色分け（ジャンル分け / 代理購入と自分用の区別など）。
   // 値は共有パレットのキー（red, blue, …）。null は未設定。
   color        String?
