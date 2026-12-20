@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tansta
 import {
   ArrowLeft, ShieldCheck, Users, ScrollText, Crown, Search, Loader2, Lock, AlertTriangle,
   RefreshCw, Megaphone, ImagePlus, X, Send, Save, CalendarClock, Pencil,
-  FileJson, MapPin, Check, ChevronDown, ChevronUp, Users2, Trash2, HelpCircle, MessageSquare,
+  FileJson, MapPin, Check, ChevronDown, ChevronUp, Users2, Trash2, HelpCircle, MessageSquare, BarChart3,
 } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import {
@@ -12,6 +12,7 @@ import {
   type FeedbackAdminView, type FeedbackStatus,
   type AdminUser, type AdminAuditLogEntry, type AdminStats, type Role,
 } from '../lib/api';
+import { UsageTab } from '../components/admin/UsageTab';
 import { Button } from '../components/ui/Button';
 import { AnnouncementItem } from '../components/AnnouncementItem';
 import type {
@@ -20,7 +21,7 @@ import type {
   Faq,
 } from '../types';
 
-type Tab = 'dashboard' | 'users' | 'audit' | 'announcements' | 'event-templates' | 'faqs' | 'feedback';
+type Tab = 'dashboard' | 'usage' | 'users' | 'audit' | 'announcements' | 'event-templates' | 'faqs' | 'feedback';
 
 const formatDateTime = (ms: number) =>
   new Date(ms).toLocaleString('ja-JP', {
@@ -1529,6 +1530,12 @@ const AdminPage: React.FC = () => {
             label="ダッシュボード"
           />
           <TabButton
+            active={tab === 'usage'}
+            onClick={() => setTab('usage')}
+            icon={<BarChart3 className="w-4 h-4" />}
+            label="利用状況"
+          />
+          <TabButton
             active={tab === 'users'}
             onClick={() => setTab('users')}
             icon={<Users className="w-4 h-4" />}
@@ -1567,6 +1574,7 @@ const AdminPage: React.FC = () => {
         </div>
 
         {tab === 'dashboard' && <Dashboard />}
+        {tab === 'usage' && <UsageTab />}
         {tab === 'users' && <UsersTab currentUid={me.user.firebaseUid} />}
         {tab === 'announcements' && <AnnouncementsTab />}
         {tab === 'event-templates' && <EventTemplatesTab />}
