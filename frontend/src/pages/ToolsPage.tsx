@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Database, Palette, MessageSquare,
   Briefcase, HelpCircle, User,
-  ChevronRight, ChevronLeft,
+  ChevronRight, ChevronLeft, Route,
   Sun, Moon, ImageIcon, Trash2, Type, Zap, ZapOff, Monitor,
   Mail, Calendar, Shield, FileText, ExternalLink, LogOut, MapPin, Crown,
   KeyRound, Copy, Check, Plus, AlertTriangle,
@@ -765,16 +765,28 @@ const ServiceContent: React.FC = () => {
   );
 };
 
-const HelpContent: React.FC = () => (
-  <div className="pb-6">
-    <SectionTitle>アプリ情報</SectionTitle>
-    <Card>
-      <SettingRow label="アプリ名" value="同人++" />
-      <SettingRow label="説明" value="同人活動管理アプリ" />
-    </Card>
-    <p className="px-4 pt-3 text-xs text-zinc-600">設定はこのデバイスに保存されます。</p>
-  </div>
-);
+const HelpContent: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="pb-6">
+      <SectionTitle>使い方</SectionTitle>
+      <Card>
+        <SettingRow
+          icon={<Route className="w-4 h-4" />}
+          label="巡回ガイド"
+          value="準備から当日まで"
+          onClick={() => navigate('/guide/route')}
+        />
+      </Card>
+      <SectionTitle>アプリ情報</SectionTitle>
+      <Card>
+        <SettingRow label="アプリ名" value="同人++" />
+        <SettingRow label="説明" value="同人活動管理アプリ" />
+      </Card>
+      <p className="px-4 pt-3 text-xs text-zinc-600">設定はこのデバイスに保存されます。</p>
+    </div>
+  );
+};
 
 const AccountContent: React.FC<{ user: ReturnType<typeof useAuth>['user']; logout: ReturnType<typeof useAuth>['logout'] }> = ({ user, logout }) => {
   const { refreshUser } = useAuth();

@@ -14,6 +14,7 @@ import RouteBuilderPage from "./pages/RouteBuilderPage";
 import MyCirclePage from "./pages/MyCirclePage";
 import BoardsPage from "./pages/BoardsPage";
 import BoardPage from "./pages/BoardPage";
+import RouteGuidePage from "./pages/RouteGuidePage";
 import ToolsPage from "./pages/ToolsPage";
 import MapPage from "./pages/MapPage";
 import LandingPage from "./pages/LandingPage";
@@ -51,6 +52,7 @@ function AnimatedRoutes() {
         <Route path="/shopping/my-circle" element={<motion.div {...pageVariants}><MyCirclePage /></motion.div>} />
         <Route path="/shopping/boards" element={<motion.div {...pageVariants}><BoardsPage /></motion.div>} />
         <Route path="/shopping/boards/:id" element={<motion.div {...pageVariants}><BoardPage /></motion.div>} />
+        <Route path="/guide/route" element={<motion.div {...pageVariants}><RouteGuidePage /></motion.div>} />
         <Route path="/tools" element={<motion.div {...pageVariants}><ToolsPage /></motion.div>} />
         <Route path="/map" element={<motion.div {...pageVariants}><MapPage /></motion.div>} />
         <Route path="/account" element={<motion.div {...pageVariants}><AccountPage /></motion.div>} />

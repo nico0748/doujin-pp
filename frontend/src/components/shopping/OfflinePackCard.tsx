@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { clsx } from 'clsx';
 import { ChevronDown, ChevronUp, CloudDownload, HardDrive, WifiOff } from 'lucide-react';
 import type { DoujinEvent } from '../../types';
@@ -123,7 +124,10 @@ export const OfflinePackCard: React.FC<{ events: DoujinEvent[] }> = ({ events })
               {storage.persisted === false && '。ブラウザが容量不足のときに消すことがあります（ホーム画面に追加すると消えにくくなります）'}
             </p>
           )}
-          <p className="text-zinc-600">保存した内容は 7 日間残ります。当日の朝にもう一度「更新」すると最新になります。</p>
+          <p className="text-zinc-600">
+            保存した内容は 7 日間残ります。当日の朝にもう一度「更新」すると最新になります。
+            準備から当日までの流れは<Link to="/guide/route" className="text-emerald-400 hover:underline">巡回ガイド</Link>へ。
+          </p>
         </div>
       )}
     </section>
