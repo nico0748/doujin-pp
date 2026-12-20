@@ -12,6 +12,7 @@ export {
 } from './pipeline';
 export {
   planRoute,
+  traceRoute,
   START_ID,
   GOAL_ID,
   type RouteStrategy,
@@ -19,6 +20,7 @@ export {
   type PlanOptions,
   type RoutePlan,
   type RouteLeg,
+  type TraceOptions,
 } from './planRoute';
 export {
   encodeMask,

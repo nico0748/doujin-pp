@@ -5,7 +5,9 @@ import {
   planSection,
   planStraight,
   prepareMap,
+  legBetween,
   reorderForRoute,
+  sectionLegs,
   routeToCsv,
   routeToText,
   sectionSequence,
@@ -124,6 +126,47 @@ describe('通路グラフのあるマップ', () => {
         expect(Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeLessThan(1e-6);
       }
     }
+  });
+});
+
+describe('地図に引く線', () => {
+  const extracted = extractWalkGraph(hallMap().toImage(), { textMaxSizeRatio: 0.03, seed: { x: 50, y: 36 } });
+  const g = extracted.graph;
+  const pm = prepareMap(venueMap({
+    id: 'hall2',
+    walkData: {
+      version: 1, width: g.width, height: g.height, options: {},
+      mask: encodeMask(extracted.walk), graph: encodeGraph(g), createdAt: 0,
+    },
+  }));
+  const pin = (x: number, y: number) => {
+    const p = graphToPercent(g, { x, y });
+    return { mapX: p.x, mapY: p.y, mapPage: 1 };
+  };
+  const cs = [circle({ ...pin(100, 110) }), circle({ ...pin(200, 110) }), circle({ ...pin(300, 110) })];
+  const [sec] = buildSections(cs, [pm]);
+  const plan = planSection(sec, 'shortest');
+
+  it('計算どおりの順番なら計画の線をそのまま使う', () => {
+    expect(sectionLegs(pm, plan, sectionSequence(plan), 'shortest')).toBe(plan.legs);
+  });
+
+  it('手で並べ替えたら、その順番どおりに通路に沿って線を引き直す', () => {
+    const manual = [cs[2].id, cs[0].id, cs[1].id];
+    const legs = sectionLegs(pm, plan, manual, 'shortest');
+    expect(legs.map(l => [l.from, l.to])).toEqual([[cs[2].id, cs[0].id], [cs[0].id, cs[1].id]]);
+    for (const leg of legs) {
+      for (const p of leg.points) expect(extracted.walk.data[Math.round(p.y) * g.width + Math.round(p.x)]).toBe(1);
+    }
+    expect(legs[0].length).toBeGreaterThan(190);
+  });
+
+  it('ナビの 1 区間は前のサークルから次のサークルへ', () => {
+    const legs = legBetween(pm, { x: 100, y: 110 }, { x: 300, y: 110 });
+    expect(legs).toHaveLength(1);
+    expect(legs[0].length).toBeCloseTo(200, -1);
+    const noGraph = legBetween(prepareMap(venueMap({ id: 'x' })), { x: 10, y: 10 }, { x: 40, y: 30 });
+    expect(noGraph[0].points).toEqual([{ x: 10, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 30 }]);
   });
 });
 

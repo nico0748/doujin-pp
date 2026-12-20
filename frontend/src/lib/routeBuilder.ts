@@ -18,6 +18,7 @@ import {
   graphToPercent,
   percentToGraph,
   planRoute,
+  traceRoute,
   type BinaryImage,
   type Point,
   type RouteLeg,
@@ -35,6 +36,19 @@ export const STRATEGIES: { value: RouteStrategy; label: string; description: str
   { value: 'priority', label: '重要度優先', description: '金→銀→銅→無印' },
   { value: 'wideAisles', label: '広い通路', description: '狭い通路を避ける' },
 ];
+
+export const ROUTE_STRATEGY_KEY = 'doujin_pp_route_strategy';
+/** 会場マップ id → スタート・ゴール。端末ごとに localStorage に保存する */
+export const ROUTE_POINTS_KEY = 'doujin_pp_route_points';
+
+export function loadRoutePoints(): Record<string, RoutePoints> {
+  try {
+    const raw = localStorage.getItem(ROUTE_POINTS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, RoutePoints>) : {};
+  } catch {
+    return {};
+  }
+}
 
 /** マップ上のスタート・ゴール（パーセント座標 0〜100） */
 export interface RoutePoints {
@@ -257,11 +271,54 @@ export function planStraight(
     const a = pts[seq[s]]!;
     const b = pts[seq[s + 1]]!;
     const length = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    const points = a.x === b.x || a.y === b.y ? [a, b] : [a, { x: b.x, y: a.y }, b];
+    const points = lPath(a, b);
     legs.push({ from: idOf(seq[s]), to: idOf(seq[s + 1]), length, points });
     totalLength += length;
   }
   return { order: orderIdx.map(i => stops[i - 1].id), legs, totalLength };
+}
+
+/** 縦横の L 字（横 → 縦） */
+export function lPath(a: Point, b: Point): Point[] {
+  return a.x === b.x || a.y === b.y ? [a, b] : [a, { x: b.x, y: a.y }, b];
+}
+
+/**
+ * 手で並べ替えた順番（seq）の線を引く。計算した順番のままなら計画の線をそのまま使う。
+ * 位置不明・通路未接続のサークルは飛ばす。
+ */
+export function sectionLegs(
+  pm: PreparedMap | null,
+  plan: SectionPlan,
+  seq: string[],
+  strategy: RouteStrategy,
+  points: RoutePoints = {},
+): RouteLeg[] {
+  if (!pm) return [];
+  const skip = new Set([...plan.unplaced, ...plan.unreachable]);
+  const ids = seq.filter(id => !skip.has(id) && plan.located[id]);
+  if (ids.length === plan.order.length && ids.every((id, i) => id === plan.order[i])) return plan.legs;
+
+  const stops: { id: string; x: number; y: number }[] = [];
+  if (points.start) stops.push({ id: 'start', ...percentToGraph(pm, points.start) });
+  for (const id of ids) stops.push({ id, x: plan.located[id].x, y: plan.located[id].y });
+  if (points.goal) stops.push({ id: 'goal', ...percentToGraph(pm, points.goal) });
+
+  if (pm.graph) return traceRoute(pm.graph, stops, { strategy, walk: pm.walk ?? undefined });
+  const legs: RouteLeg[] = [];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const a = { x: stops[i].x, y: stops[i].y };
+    const b = { x: stops[i + 1].x, y: stops[i + 1].y };
+    legs.push({ from: stops[i].id, to: stops[i + 1].id, length: Math.abs(a.x - b.x) + Math.abs(a.y - b.y), points: lPath(a, b) });
+  }
+  return legs;
+}
+
+/** ナビ用: 1 区間（前に回ったサークル or スタート → 次のサークル）の線 */
+export function legBetween(pm: PreparedMap, from: Point, to: Point): RouteLeg[] {
+  const stops = [{ id: 'from', ...from }, { id: 'to', ...to }];
+  if (pm.graph) return traceRoute(pm.graph, stops, { strategy: 'shortest', walk: pm.walk ?? undefined });
+  return [{ from: 'from', to: 'to', length: Math.abs(from.x - to.x) + Math.abs(from.y - to.y), points: lPath(from, to) }];
 }
 
 /** 区間の距離を「マップ幅の何倍か」で表す（会場の縮尺が分からないため） */

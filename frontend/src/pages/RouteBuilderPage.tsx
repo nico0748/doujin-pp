@@ -4,21 +4,25 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardCopy, Download, Flag, MapPin, Navigation, RotateCcw, X,
+  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ClipboardCopy, Download, Flag, Map as MapIcon, Maximize2, Navigation, RotateCcw, X,
 } from 'lucide-react';
+import { RouteMapView, type RouteMapStop } from '../components/map/RouteMapView';
 import { circlesApi, eventsApi, venueMapsApi } from '../lib/api';
 import type { Circle } from '../types';
 import { Button } from '../components/ui/Button';
 import { DAY_OPTIONS, priorityLevel } from '../lib/circlePriority';
 import {
+  ROUTE_POINTS_KEY,
+  ROUTE_STRATEGY_KEY,
   STRATEGIES,
   buildSections,
+  loadRoutePoints,
   lengthInMapWidths,
-  locatedToPercent,
   moveItem,
   planSection,
   prepareMap,
   reorderForRoute,
+  sectionLegs,
   routeToCsv,
   routeToText,
   sectionSequence,
@@ -29,19 +33,8 @@ import {
   type Section,
   type SectionPlan,
 } from '../lib/routeBuilder';
-import type { Point } from '../lib/walkable';
+import type { Point, RouteLeg } from '../lib/walkable';
 
-const STRATEGY_KEY = 'doujin_pp_route_strategy';
-const POINTS_KEY = 'doujin_pp_route_points';
-
-function loadJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 const METHOD_LABEL: Record<SectionPlan['method'], string> = {
   graph: '通路に沿って計算',
@@ -64,17 +57,19 @@ const RouteBuilderPage: React.FC = () => {
   const [day, setDay] = useState<number | null>(null);
   const [includeUndated, setIncludeUndated] = useState(true);
   const [strategy, setStrategy] = useState<RouteStrategy>(
-    () => (localStorage.getItem(STRATEGY_KEY) as RouteStrategy | null) ?? 'shortest',
+    () => (localStorage.getItem(ROUTE_STRATEGY_KEY) as RouteStrategy | null) ?? 'shortest',
   );
-  const [points, setPoints] = useState<Record<string, RoutePoints>>(() => loadJson(POINTS_KEY, {}));
+  const [points, setPoints] = useState<Record<string, RoutePoints>>(loadRoutePoints);
   const [sectionOrder, setSectionOrder] = useState<string[] | null>(null);
   const [manual, setManual] = useState<{ baseKey: string; seq: Record<string, string[]> }>({ baseKey: '', seq: {} });
-  const [pickerMap, setPickerMap] = useState<{ pm: PreparedMap; plan: SectionPlan } | null>(null);
+  const [pickerKey, setPickerKey] = useState<string | null>(null);
+  const [fullKey, setFullKey] = useState<string | null>(null);
+  const [hiddenMaps, setHiddenMaps] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => { localStorage.setItem(STRATEGY_KEY, strategy); }, [strategy]);
-  useEffect(() => { localStorage.setItem(POINTS_KEY, JSON.stringify(points)); }, [points]);
+  useEffect(() => { localStorage.setItem(ROUTE_STRATEGY_KEY, strategy); }, [strategy]);
+  useEffect(() => { localStorage.setItem(ROUTE_POINTS_KEY, JSON.stringify(points)); }, [points]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 2500);
@@ -145,6 +140,27 @@ const RouteBuilderPage: React.FC = () => {
       state: unplaced.has(id) ? 'unplaced' as const : unreachable.has(id) ? 'unreachable' as const : 'ok' as const,
     })).filter(r => r.circle);
   });
+
+  const numberOf = new Map(rows.map((r, i) => [r.circle.id, i + 1]));
+
+  /** 区間の地図表示用（今の並び順の線と番号） */
+  const mapViewOf = (s: Section): { pm: PreparedMap; legs: RouteLeg[]; stops: RouteMapStop[]; pts: RoutePoints } | null => {
+    if (!s.map) return null;
+    const plan = plans.get(s.key)!;
+    const pts = points[s.map.map.id] ?? {};
+    const seq = seqOf(s);
+    const legs = sectionLegs(s.map, plan, seq, strategy, pts);
+    const stops: RouteMapStop[] = seq
+      .filter(id => plan.located[id])
+      .map(id => ({
+        id,
+        x: plan.located[id].x,
+        y: plan.located[id].y,
+        label: String(numberOf.get(id) ?? ''),
+        tone: plan.unreachable.includes(id) ? 'warn' as const : 'normal' as const,
+      }));
+    return { pm: s.map, legs, stops, pts };
+  };
 
   // ── 操作 ─────────────────────────────────────────────────────
   const moveCircle = (s: Section, index: number, delta: number) => {
@@ -316,7 +332,25 @@ const RouteBuilderPage: React.FC = () => {
               {s.map && (
                 <button
                   type="button"
-                  onClick={() => setPickerMap({ pm: s.map!, plan })}
+                  aria-pressed={!hiddenMaps.has(s.key)}
+                  onClick={() => setHiddenMaps(prev => {
+                    const next = new Set(prev);
+                    if (next.has(s.key)) next.delete(s.key); else next.add(s.key);
+                    return next;
+                  })}
+                  className={clsx(
+                    'p-1.5 rounded-lg border transition-colors',
+                    hiddenMaps.has(s.key) ? 'border-zinc-700 text-zinc-500' : 'border-zinc-600 text-zinc-200',
+                  )}
+                  title="地図でルートを見る"
+                >
+                  <MapIcon className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {s.map && (
+                <button
+                  type="button"
+                  onClick={() => setPickerKey(s.key)}
                   className={clsx(
                     'flex items-center gap-1 px-2 py-1 text-xs rounded-lg border transition-colors',
                     pts?.start || pts?.goal ? 'border-emerald-700 text-emerald-400' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200',
@@ -337,6 +371,31 @@ const RouteBuilderPage: React.FC = () => {
                 </div>
               )}
             </div>
+            {s.map && !hiddenMaps.has(s.key) && (() => {
+              const view = mapViewOf(s)!;
+              return (
+                <div className="relative border-b border-zinc-800 bg-zinc-950 max-h-[60vh] overflow-auto">
+                  <RouteMapView
+                    imageUrl={view.pm.map.imageDataUrl}
+                    alt={`${s.hall}の巡回ルート`}
+                    width={view.pm.width}
+                    height={view.pm.height}
+                    legs={view.legs}
+                    stops={view.stops}
+                    start={view.pts.start}
+                    goal={view.pts.goal}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFullKey(s.key)}
+                    className="absolute top-2 right-2 p-1.5 rounded-lg bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800"
+                    aria-label="地図を大きく表示"
+                  >
+                    <Maximize2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })()}
             <ol className="divide-y divide-zinc-800/70">
               {seq.map((id, i) => {
                 const c = circleById.get(id);
@@ -398,15 +457,50 @@ const RouteBuilderPage: React.FC = () => {
         </div>
       )}
 
-      {pickerMap && (
-        <RoutePointPicker
-          pm={pickerMap.pm}
-          plan={pickerMap.plan}
-          points={points[pickerMap.pm.map.id] ?? {}}
-          onChange={(kind, p) => setPoint(pickerMap.pm.map.id, kind, p)}
-          onClose={() => setPickerMap(null)}
-        />
-      )}
+      {(() => {
+        const s = orderedSections.find(x => x.key === pickerKey);
+        const view = s ? mapViewOf(s) : null;
+        if (!s || !view) return null;
+        return (
+          <RoutePointPicker
+            view={view}
+            hall={s.hall}
+            onChange={(kind, p) => setPoint(view.pm.map.id, kind, p)}
+            onClose={() => setPickerKey(null)}
+          />
+        );
+      })()}
+
+      {(() => {
+        const s = orderedSections.find(x => x.key === fullKey);
+        const view = s ? mapViewOf(s) : null;
+        if (!s || !view) return null;
+        return createPortal(
+          <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" role="dialog" aria-modal="true" aria-label={`${s.hall}の巡回ルート`}>
+            <div className="flex items-center gap-2 p-3 bg-zinc-900 border-b border-zinc-800">
+              <span className="font-bold text-zinc-100">{s.hall}</span>
+              <span className="text-xs text-zinc-500">番号の順に回ります</span>
+              <button type="button" onClick={() => setFullKey(null)} className="ml-auto p-2 text-zinc-400 hover:text-zinc-100" aria-label="閉じる">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-3">
+              <RouteMapView
+                className="min-w-[900px]"
+                imageUrl={view.pm.map.imageDataUrl}
+                alt={`${s.hall}の巡回ルート`}
+                width={view.pm.width}
+                height={view.pm.height}
+                legs={view.legs}
+                stops={view.stops}
+                start={view.pts.start}
+                goal={view.pts.goal}
+              />
+            </div>
+          </div>,
+          document.body,
+        );
+      })()}
     </div>
   );
 };
@@ -469,33 +563,18 @@ const RouteRowItem: React.FC<{
 // ── スタート・ゴールの指定 ──────────────────────────────────────────
 
 const RoutePointPicker: React.FC<{
-  pm: PreparedMap;
-  plan: SectionPlan;
-  points: RoutePoints;
+  view: { pm: PreparedMap; legs: RouteLeg[]; stops: RouteMapStop[]; pts: RoutePoints };
+  hall: string;
   onChange: (kind: 'start' | 'goal', p: Point | null) => void;
   onClose: () => void;
-}> = ({ pm, plan, points, onChange, onClose }) => {
+}> = ({ view, hall, onChange, onClose }) => {
+  const points = view.pts;
   const [mode, setMode] = useState<'start' | 'goal'>(points.start ? 'goal' : 'start');
 
-  const handleClick = (e: React.MouseEvent<HTMLImageElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    onChange(mode, { x: Math.min(100, Math.max(0, x)), y: Math.min(100, Math.max(0, y)) });
+  const handlePick = (p: Point) => {
+    onChange(mode, p);
     if (mode === 'start' && !points.goal) setMode('goal');
   };
-
-  const marker = (p: Point, kind: 'start' | 'goal') => (
-    <div
-      className={clsx(
-        'absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-bold text-white shadow pointer-events-none',
-        kind === 'start' ? 'bg-emerald-600' : 'bg-rose-600',
-      )}
-      style={{ left: `${p.x}%`, top: `${p.y}%` }}
-    >
-      {kind === 'start' ? 'S' : 'G'}
-    </div>
-  );
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/80 flex flex-col" role="dialog" aria-modal="true" aria-label="スタートとゴールを指定">
@@ -528,27 +607,18 @@ const RoutePointPicker: React.FC<{
         </button>
       </div>
       <div className="flex-1 overflow-auto p-3">
-        <div className="relative inline-block min-w-full">
-          <img
-            src={pm.map.imageDataUrl}
-            alt={`${pm.map.hall}の会場マップ`}
-            onClick={handleClick}
-            className="block w-full h-auto cursor-crosshair select-none bg-white"
-            draggable={false}
-          />
-          {Object.entries(plan.located).map(([id, loc]) => {
-            const p = locatedToPercent(pm, loc);
-            return (
-              <MapPin
-                key={id}
-                className="absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-full text-sky-500 pointer-events-none"
-                style={{ left: `${p.x}%`, top: `${p.y}%` }}
-              />
-            );
-          })}
-          {points.start && marker(points.start, 'start')}
-          {points.goal && marker(points.goal, 'goal')}
-        </div>
+        <RouteMapView
+          className="min-w-full"
+          imageUrl={view.pm.map.imageDataUrl}
+          alt={`${hall}の会場マップ`}
+          width={view.pm.width}
+          height={view.pm.height}
+          legs={view.legs}
+          stops={view.stops}
+          start={points.start}
+          goal={points.goal}
+          onImageClick={handlePick}
+        />
       </div>
     </div>,
     document.body,
