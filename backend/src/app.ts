@@ -8,6 +8,7 @@ import circleItemsRouter from './routes/circleItems';
 import venueMapsRouter from './routes/venueMaps';
 import distributionsRouter from './routes/distributions';
 import boardsRouter from './routes/boards';
+import { feedbackRouter } from './routes/feedback';
 import syncRouter from './routes/sync';
 import meRouter from './routes/me';
 import apiKeysRouter from './routes/apiKeys';
@@ -83,6 +84,7 @@ app.use('/api/circle-items', circleItemsRouter);
 app.use('/api/venue-maps', venueMapsRouter);
 app.use('/api/distributions', distributionsRouter);
 app.use('/api/boards', boardsRouter);
+app.use('/api/feedback', feedbackRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/event-templates', userEventTemplatesRouter);
 

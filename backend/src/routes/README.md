@@ -108,6 +108,19 @@ API エンドポイントをリソースごとに分割した Express ルータ�
 
 ---
 
+### `feedback.ts` — `/api/feedback` と `/api/admin/feedback`
+
+アプリ内フィードバック。ログイン中の人が不具合・要望を送り、管理者が管理画面で見る。
+
+| メソッド | パス | 説明 |
+|---|---|---|
+| POST | `/api/feedback` | 送る（`category` bug / request / other、`message` 2000 字まで、`pagePath`、`imageDataUrl` は PNG / JPEG / WebP の data URL で約 1MB まで。10 分 5 件まで、不正な入力は回数に数えない） |
+| GET | `/api/admin/feedback` | 一覧（`?status=new\|seen\|done`、新しい順 200 件、状態ごとの件数つき。管理者のみ） |
+| PATCH | `/api/admin/feedback/:id` | 状態を変える（管理者のみ） |
+| DELETE | `/api/admin/feedback/:id` | 消す（管理者のみ） |
+
+---
+
 ### `sync.ts` — `/api/sync`
 
 データのインポート・エクスポート用エンドポイント。

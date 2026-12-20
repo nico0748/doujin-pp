@@ -8,12 +8,14 @@ import { adminSyncRateLimit } from '../middleware/requireAdmin';
 import { adminAnnouncementsRouter } from './announcements';
 import { adminEventTemplatesRouter } from './eventTemplates';
 import { adminFaqsRouter } from './faqs';
+import { adminFeedbackRouter } from './feedback';
 
 const router = Router();
 
 router.use('/announcements', adminAnnouncementsRouter);
 router.use('/event-templates', adminEventTemplatesRouter);
 router.use('/faqs', adminFaqsRouter);
+router.use('/feedback', adminFeedbackRouter);
 
 const ALLOWED_ROLES = new Set(['user', 'admin']);
 

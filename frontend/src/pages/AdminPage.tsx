@@ -4,11 +4,12 @@ import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tansta
 import {
   ArrowLeft, ShieldCheck, Users, ScrollText, Crown, Search, Loader2, Lock, AlertTriangle,
   RefreshCw, Megaphone, ImagePlus, X, Send, Save, CalendarClock, Pencil,
-  FileJson, MapPin, Check, ChevronDown, ChevronUp, Users2, Trash2, HelpCircle,
+  FileJson, MapPin, Check, ChevronDown, ChevronUp, Users2, Trash2, HelpCircle, MessageSquare,
 } from 'lucide-react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import {
-  adminApi, announcementsApi, eventTemplatesApi, faqsApi, ApiError,
+  adminApi, announcementsApi, eventTemplatesApi, faqsApi, feedbackApi, ApiError,
+  type FeedbackAdminView, type FeedbackStatus,
   type AdminUser, type AdminAuditLogEntry, type AdminStats, type Role,
 } from '../lib/api';
 import { Button } from '../components/ui/Button';
@@ -19,7 +20,7 @@ import type {
   Faq,
 } from '../types';
 
-type Tab = 'dashboard' | 'users' | 'audit' | 'announcements' | 'event-templates' | 'faqs';
+type Tab = 'dashboard' | 'users' | 'audit' | 'announcements' | 'event-templates' | 'faqs' | 'feedback';
 
 const formatDateTime = (ms: number) =>
   new Date(ms).toLocaleString('ja-JP', {
@@ -1103,6 +1104,114 @@ const EventTemplatesTab: React.FC = () => {
 
 // ── FAQ tab ──────────────────────────────────────────────────────────────────
 
+// ── フィードバック ───────────────────────────────────────────────────────────
+const FEEDBACK_CATEGORY_LABEL: Record<string, string> = { bug: '不具合', request: '要望', other: 'その他' };
+const FEEDBACK_STATUS: { key: FeedbackStatus; label: string }[] = [
+  { key: 'new', label: '未読' },
+  { key: 'seen', label: '確認済み' },
+  { key: 'done', label: '対応済み' },
+];
+
+const FeedbackTab: React.FC = () => {
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = React.useState<FeedbackStatus | undefined>('new');
+  const [zoom, setZoom] = React.useState<string | null>(null);
+  const [confirmId, setConfirmId] = React.useState<string | null>(null);
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['admin', 'feedback', filter ?? 'all'],
+    queryFn: () => feedbackApi.adminList(filter),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin', 'feedback'] });
+  const update = useMutation({
+    mutationFn: (v: { id: string; status: FeedbackStatus }) => feedbackApi.adminUpdate(v.id, v.status),
+    onSuccess: refresh,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => feedbackApi.adminDelete(id), onSuccess: refresh });
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        {[{ key: undefined, label: 'すべて' }, ...FEEDBACK_STATUS].map(f => (
+          <button
+            key={f.key ?? 'all'}
+            onClick={() => setFilter(f.key)}
+            className={`px-3 py-1 text-xs rounded-full border ${filter === f.key ? 'bg-zinc-100 text-zinc-900 border-zinc-100' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
+          >
+            {f.label}{f.key && data?.counts[f.key] ? ` ${data.counts[f.key]}` : ''}
+          </button>
+        ))}
+      </div>
+      {isLoading ? (
+        <div className="py-8 text-center text-sm text-zinc-500"><Loader2 className="w-4 h-4 animate-spin inline mr-1" />読み込み中…</div>
+      ) : error ? (
+        <p className="text-sm text-red-400">読み込めませんでした。</p>
+      ) : !data || data.items.length === 0 ? (
+        <p className="py-8 text-center text-sm text-zinc-500">ありません。</p>
+      ) : (
+        <ul className="space-y-2">
+          {data.items.map((f: FeedbackAdminView) => (
+            <li key={f.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 flex-wrap">
+                <span className={`px-2 py-0.5 rounded-full ${f.category === 'bug' ? 'bg-red-500/15 text-red-300' : f.category === 'request' ? 'bg-sky-500/15 text-sky-300' : 'bg-zinc-800 text-zinc-300'}`}>
+                  {FEEDBACK_CATEGORY_LABEL[f.category] ?? f.category}
+                </span>
+                {f.pagePath && <code className="text-zinc-400">{f.pagePath}</code>}
+                <span>{formatDateTime(f.createdAt)}</span>
+                <span className="truncate">{f.userName ?? '名前なし'}{f.userEmail ? `（${f.userEmail}）` : ''}</span>
+              </div>
+              <p className="text-sm text-zinc-200 whitespace-pre-wrap break-words">{f.message}</p>
+              {f.imageDataUrl && (
+                <button onClick={() => setZoom(f.imageDataUrl)} className="block">
+                  <img src={f.imageDataUrl} alt="添付画像" className="max-h-40 rounded-lg border border-zinc-700" />
+                </button>
+              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {FEEDBACK_STATUS.map(st => (
+                  <button
+                    key={st.key}
+                    onClick={() => update.mutate({ id: f.id, status: st.key })}
+                    disabled={f.status === st.key || update.isPending}
+                    className={`px-2.5 py-1 text-xs rounded-lg border ${f.status === st.key ? 'border-emerald-500 text-emerald-300' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+                <span className="flex-1" />
+                {f.userAgent && <span className="text-[10px] text-zinc-600 truncate max-w-[50%]" title={f.userAgent}>{f.userAgent}</span>}
+                {confirmId === f.id ? (
+                  <span className="flex items-center gap-1">
+                    <button
+                      onClick={() => { setConfirmId(null); remove.mutate(f.id); }}
+                      className="px-2 py-1 text-xs rounded-lg bg-red-600 text-white hover:bg-red-500"
+                    >
+                      削除する
+                    </button>
+                    <button onClick={() => setConfirmId(null)} className="px-2 py-1 text-xs text-zinc-400 hover:text-zinc-200">やめる</button>
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => setConfirmId(f.id)}
+                    className="p-1 text-zinc-600 hover:text-red-400"
+                    aria-label="削除"
+                    title="削除（取り消せません）"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {zoom && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setZoom(null)}>
+          <img src={zoom} alt="添付画像（拡大）" className="max-w-full max-h-full rounded-lg" />
+        </div>
+      )}
+    </div>
+  );
+};
+
 const FaqsTab: React.FC = () => {
   const queryClient = useQueryClient();
   const formRef = React.useRef<HTMLDivElement>(null);
@@ -1444,6 +1553,12 @@ const AdminPage: React.FC = () => {
             label="FAQ"
           />
           <TabButton
+            active={tab === 'feedback'}
+            onClick={() => setTab('feedback')}
+            icon={<MessageSquare className="w-4 h-4" />}
+            label="フィードバック"
+          />
+          <TabButton
             active={tab === 'audit'}
             onClick={() => setTab('audit')}
             icon={<ScrollText className="w-4 h-4" />}
@@ -1456,6 +1571,7 @@ const AdminPage: React.FC = () => {
         {tab === 'announcements' && <AnnouncementsTab />}
         {tab === 'event-templates' && <EventTemplatesTab />}
         {tab === 'faqs' && <FaqsTab />}
+        {tab === 'feedback' && <FeedbackTab />}
         {tab === 'audit' && <AuditTab />}
       </div>
     </div>
