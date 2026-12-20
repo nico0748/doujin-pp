@@ -1854,6 +1854,7 @@ const MapPage: React.FC = () => {
         <WalkableEditor
           key={currentMap.id}
           map={currentMap}
+          circles={hallCircles}
           onClose={() => setWalkEditorOpen(false)}
         />
       )}
