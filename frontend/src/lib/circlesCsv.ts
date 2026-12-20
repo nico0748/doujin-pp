@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import type { Circle, CircleItem } from '../types';
 
 // ---- Column header mapping (Japanese and English) ----
-type CircleRow = Pick<Circle, 'name' | 'author' | 'hall' | 'block' | 'number' | 'status' | 'xUrl' | 'day' | 'priority'>;
+export type CircleRow = Pick<Circle, 'name' | 'author' | 'hall' | 'block' | 'number' | 'status' | 'xUrl' | 'day' | 'priority'>;
 
 const HEADER_MAP: Record<string, keyof CircleRow> = {
   'サークル名': 'name', 'circle': 'name', 'name': 'name',
@@ -49,7 +49,20 @@ export function parseCirclesFile(buffer: ArrayBuffer): CircleRow[] {
   const wb = XLSX.read(buffer, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json<string[]>(ws, { header: 1, defval: '' }) as string[][];
+  return rowsToCircles(rows);
+}
 
+/** 1 行目が見出しの表として読めるか（「サークル名」列があるか） */
+export function hasCircleHeader(cells: string[]): boolean {
+  return cells.some(h => HEADER_MAP[String(h).trim().toLowerCase()] === 'name');
+}
+
+/**
+ * 見出し行つきの表（ファイル・貼り付けた CSV/TSV 共通）をサークルの行にする。
+ * requireHall=false なら「ホール」列がなくてもよい（貼り付けで既定のホールを補うとき）。
+ */
+export function rowsToCircles(rows: string[][], options: { requireHall?: boolean } = {}): CircleRow[] {
+  const { requireHall = true } = options;
   // Skip leading comment/note rows (starting with ※)
   const dataRows = rows.filter(r => !String(r[0] ?? '').startsWith('※'));
   if (dataRows.length < 2) throw new Error('データが空です');
@@ -58,7 +71,7 @@ export function parseCirclesFile(buffer: ArrayBuffer): CircleRow[] {
   const fieldMap = rawHeaders.map(h => HEADER_MAP[h] ?? null);
 
   if (!fieldMap.includes('name')) throw new Error('「サークル名」列が見つかりません');
-  if (!fieldMap.includes('hall')) throw new Error('「ホール」列が見つかりません');
+  if (requireHall && !fieldMap.includes('hall')) throw new Error('「ホール」列が見つかりません');
 
   const result: CircleRow[] = [];
   for (let i = 1; i < dataRows.length; i++) {
