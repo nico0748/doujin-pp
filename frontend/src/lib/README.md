@@ -134,3 +134,11 @@ PDF ファイルをキャンバスに描画して画像データを取得する�
 まとめて登録の読み取り。見出し付きの CSV / TSV なら `circlesCsv.rowsToCircles` で表として読み、そうでなければ 1 行 1 サークルとして、日程（`2日目` / `Day2`）・重要度（`金` / `【銀】` / `★★`）・X の URL・ホール・スペース（`A-01a` / `東ア12b` / `西2 あ-34ab`）を取り出し、残りをサークル名と作家名（`名前 / 作家`、`名前（作家）`、タブ区切り）に分ける。
 
 **使用箇所:** `src/components/shopping/BulkEntryModal.tsx`
+
+---
+
+### `webCatalogChecklist.ts`
+
+コミケ Web カタログのお気に入り CSV（DVD-ROM カタログのチェックリスト形式: `Header,ComicMarketCD-ROMCatalog,…` と `Circle,…` 行）の読み込み。曜日 → 何日目（即売会の初日の曜日から。なければ土曜始まり）、地区 → ホール、お気に入りの色 → 重要度・色分けの対応を受け取ってサークルの行にする。Shift_JIS の古いファイルも読める。
+
+**使用箇所:** `src/components/shopping/BulkEntryModal.tsx`
