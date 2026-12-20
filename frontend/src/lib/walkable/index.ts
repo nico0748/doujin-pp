@@ -22,3 +22,16 @@ export {
 export { encodeMask, decodeMask, encodeGraph, decodeGraph, type EncodedMask, type EncodedGraph } from './serialize';
 export { GraphRouter } from './shortestPath';
 export { smoothPath, lineOfSight, polylineLength } from './smooth';
+export {
+  extractSpaces,
+  orderIsland,
+  numberIsland,
+  halfAnchor,
+  cellsToMask,
+  type SpaceCell,
+  type Island,
+  type Side,
+  type SpaceExtractOptions,
+  type SpaceExtractResult,
+  type NumberingOptions,
+} from './spaces';
