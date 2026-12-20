@@ -2,6 +2,7 @@
 export type { BinaryImage, RgbaImage, Point, WalkGraph, WalkNode, WalkEdge, WalkNodeKind } from './types';
 export {
   extractWalkGraph,
+  graphFromWalk,
   preprocessInk,
   percentToGraph,
   graphToPercent,
@@ -19,11 +20,23 @@ export {
   type RoutePlan,
   type RouteLeg,
 } from './planRoute';
-export { encodeMask, decodeMask, encodeGraph, decodeGraph, type EncodedMask, type EncodedGraph } from './serialize';
+export {
+  encodeMask,
+  decodeMask,
+  encodeGraph,
+  decodeGraph,
+  encodeSpaces,
+  decodeSpaces,
+  type EncodedMask,
+  type EncodedGraph,
+  type EncodedSpaces,
+  type VenueWalkData,
+} from './serialize';
 export { GraphRouter } from './shortestPath';
 export { smoothPath, lineOfSight, polylineLength } from './smooth';
 export {
   extractSpaces,
+  extractSpacesFromInk,
   orderIsland,
   numberIsland,
   halfAnchor,

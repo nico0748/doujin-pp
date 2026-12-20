@@ -100,6 +100,9 @@ model VenueMap {
   page         Int      @default(1)
   imageDataUrl String
   generatedSvg String?
+  // 画像から抽出した歩行領域・通路グラフ・スペース区切り（frontend/src/lib/walkable の VenueWalkData）。
+  // 画像を差し替えると座標が合わなくなるので null に戻す。
+  walkData     Json?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

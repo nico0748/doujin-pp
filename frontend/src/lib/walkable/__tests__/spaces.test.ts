@@ -137,3 +137,18 @@ describe('番号付け', () => {
     expect(adjacent(cell(0, 0, 0), cell(1, 11, 11), 4)).toBe(false); // 斜め
   });
 });
+
+describe('スペースの保存形式', () => {
+  it('保存・復元しても島の並び順・通路側・入口点が保たれる', async () => {
+    const { encodeSpaces, decodeSpaces } = await import('../serialize');
+    const r = extractSpaces(hallMap().toImage(), OPTS);
+    const back = decodeSpaces(encodeSpaces(r.cells, r.islands));
+    expect(back.cells.length).toBe(r.cells.length);
+    expect(back.islands.map(i => i.cellIds)).toEqual(r.islands.map(i => i.cellIds));
+    back.cells.forEach((c, i) => {
+      expect(c.side).toBe(r.cells[i].side);
+      expect(c.islandId).toBe(r.cells[i].islandId);
+      expect(c.anchor.x).toBeCloseTo(r.cells[i].anchor.x, 0);
+    });
+  });
+});
