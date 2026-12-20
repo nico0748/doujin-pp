@@ -1,4 +1,6 @@
 import type { VenueWalkData } from '../lib/walkable/serialize';
+import type { MyCircle } from '../lib/myCircle';
+
 export interface Book {
   id: string;
   title: string;
@@ -33,6 +35,8 @@ export interface DoujinEvent {
   order?: number | null;
   /** 色に付けた名前。{ red: '代理購入' } の形。即売会ごとに意味づけできる */
   colorLabels?: Record<string, string> | null;
+  /** 自分がサークル参加するときの情報。null / 未設定なら一般参加のみ */
+  myCircle?: MyCircle | null;
   createdAt: number;
   updatedAt: number;
 }

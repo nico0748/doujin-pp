@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus, Trash2, Navigation, ChevronDown, ChevronUp, ChevronsUp,
   BookPlus, Check, Calendar, Pencil, FileSpreadsheet, FileDown, PanelLeft, ExternalLink,
-  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, Route, ClipboardList, Megaphone,
+  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, Route, ClipboardList, Megaphone, Store,
 } from 'lucide-react';
 import type { Circle, CircleItem, DoujinEvent, VenueMap, EventTemplate } from '../types';
 import { Button } from '../components/ui/Button';
@@ -25,6 +25,7 @@ import type { ImportCircleRow } from '../lib/webCatalogChecklist';
 import { BulkEntryModal } from '../components/shopping/BulkEntryModal';
 import { AnnouncementImportModal, type AnnouncementCircle } from '../components/shopping/AnnouncementImportModal';
 import type { AnnouncementItem } from '../lib/announcementParse';
+import { spaceLabel } from '../lib/myCircle';
 import { eventsApi, circlesApi, circleItemsApi, booksApi, venueMapsApi, eventTemplatesApi, ApiError } from '../lib/api';
 import { applyCircleStatusChange, applyItemStatusChange } from '../lib/offlineMutations';
 import { isSafeHttpUrl } from '../lib/url';
@@ -1485,6 +1486,17 @@ const EventCard: React.FC<EventCardProps> = ({
                 <span>{formatDate(event.date)}</span>
               </div>
             )}
+            {event.myCircle && (
+              <Link
+                to={`/shopping/my-circle?eventId=${event.id}`}
+                className="inline-flex items-center gap-1 mt-1 text-xs text-emerald-400 hover:text-emerald-300 max-w-full"
+              >
+                <Store className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="truncate">
+                  サークル参加 {[event.myCircle.day ? `${event.myCircle.day}日目` : '', spaceLabel(event.myCircle), event.myCircle.name].filter(Boolean).join(' ')}
+                </span>
+              </Link>
+            )}
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
             {hasNavigable && (
@@ -1495,6 +1507,15 @@ const EventCard: React.FC<EventCardProps> = ({
               >
                 <Route className="w-3.5 h-3.5" />
                 ルート
+              </Link>
+            )}
+            {!event.myCircle && (
+              <Link
+                to={`/shopping/my-circle?eventId=${event.id}`}
+                title="自分のサークル（サークル参加・告知画像）"
+                className="p-2 text-zinc-500 hover:text-emerald-400 hover:bg-zinc-800 rounded-lg transition-colors"
+              >
+                <Store className="w-4 h-4" />
               </Link>
             )}
             {hasNavigable ? (

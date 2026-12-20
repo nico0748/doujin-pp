@@ -107,6 +107,21 @@
 
 ---
 
+### `MyCirclePage.tsx`
+
+自分がサークル参加するときの情報と、X の参加告知を作るページ。
+
+**ルート:** `/shopping/my-circle?eventId=…`（買い物リストの即売会カードの店アイコンから開く）
+
+**主な機能:**
+- サークル名・ペンネーム・スペース・参加日・サークルカット・頒布物・ひとこと・ハッシュタグを入力し、`DoujinEvent.myCircle` に保存
+- 告知画像（1200×675）を `lib/myCircle.ts` の `drawAnnouncementImage` で canvas に描いて PNG 保存（6 色のテーマ）
+- 告知文を作ってコピー・X の投稿画面を開く。X の文字数（日本語 2 文字換算）を表示
+- スマホでは Web Share で画像と文章をまとめて共有
+- 告知文は `lib/announcementParse.ts` で読み戻せる書式（見た人が「X告知から」で買い物リストに入れられる）
+
+---
+
 ### `LandingPage.tsx`
 
 ログイン不要のアプリ紹介ページ。

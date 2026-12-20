@@ -43,6 +43,9 @@ model DoujinEvent {
   // 色に付ける名前。{ "red": "代理購入", "blue": "自分用" } の形。
   // 即売会ごとに意味が変わるのでイベント側に持つ。
   colorLabels Json?
+  // 自分がサークル参加するときの情報（サークル名・スペース・サークルカット・頒布物・告知画像の設定）。
+  // null = 一般参加のみ。形は src/lib/myCircle.ts の MyCircle。
+  myCircle  Json?
   circles   Circle[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

@@ -3,6 +3,8 @@ import { prisma } from '../prisma';
 import { guardLimit } from '../lib/enforceLimit';
 import { normalizeFields } from '../lib/text';
 import { normalizeColorLabels } from '../lib/circleColors';
+import { normalizeMyCircle } from '../lib/myCircle';
+import { Prisma } from '@prisma/client';
 
 const router = Router();
 
@@ -21,11 +23,17 @@ const toEvent = (e: any) => ({
 // 保存前に正規化する。キーを送ってこなければ触らない（部分更新を壊さないため）。
 function prepareEventData<T extends Record<string, any>>(rest: T): T {
   const data = normalizeFields(rest, EVENT_TEXT_FIELDS);
-  if (!('colorLabels' in data)) return data;
   const out: Record<string, any> = { ...data };
-  const labels = normalizeColorLabels(out.colorLabels);
-  // 空になったら列ごと null にして「ラベル未設定」と同じ状態に揃える
-  out.colorLabels = labels && Object.keys(labels).length > 0 ? labels : null;
+  if ('colorLabels' in data) {
+    const labels = normalizeColorLabels(out.colorLabels);
+    // 空になったら列ごと null にして「ラベル未設定」と同じ状態に揃える
+    out.colorLabels = labels && Object.keys(labels).length > 0 ? labels : null;
+  }
+  if ('myCircle' in data) {
+    const mc = normalizeMyCircle(out.myCircle);
+    // Json 列を空にするときは DbNull を渡す（素の null は Prisma に拒否される）
+    out.myCircle = mc ?? Prisma.DbNull;
+  }
   return out as T;
 }
 
