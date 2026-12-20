@@ -69,13 +69,3 @@ addBook / updateBook / deleteBook
 
 ---
 
-### `useVenueRoute.ts`
-
-会場マップ上でのサークル間最短経路を計算するカスタムフック。
-
-**内部処理:**
-1. `VenueGraph`（グラフデータ）と出発・到着サークルの座標を受け取る
-2. `lib/dijkstra.ts` のダイクストラ法で最短経路を探索
-3. SVG パスとして描画可能な座標列を返す
-
-**使用箇所:** `src/pages/NavModePage.tsx`（ナビモード）

@@ -6,7 +6,7 @@
 
 ### `index.ts`
 
-アプリで使用する主要インターフェースのエクスポートファイル。`venueMap.ts` と `pathfinding.ts` の型も再エクスポートする。
+アプリで使用する主要インターフェースのエクスポートファイル。会場マップの通路・スペースの型は `src/lib/walkable/` にある。
 
 #### `Book` インターフェース
 
@@ -108,25 +108,6 @@ type BookStatus = 'owned' | 'lending' | 'borrowed' | 'wishlist' | 'wanted'
 | `stock` | `number` | 在庫数 |
 | `sold` | `number` | 販売数 |
 | `coverUrl` | `string` | 表紙画像URL |
-
----
-
-### `venueMap.ts`
-
-会場レイアウト構造の型定義。`index.ts` から再エクスポートされる。
-
-- `Point`, `Rect`, `HallArea`, `BlockNaming`
-- `Hall`, `Block`, `Space`, `HallConnection`, `VenueLayout`
-
----
-
-### `pathfinding.ts`
-
-会場内経路探索（ダイクストラ法）のグラフデータ型定義。`index.ts` から再エクスポートされる。
-
-- `MapNodeType`, `MapEdgeType`
-- `MapNode`, `MapEdge`, `VenueGraph`
-- `PathSegment`, `PathResult`
 
 ---
 

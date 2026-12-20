@@ -9,6 +9,7 @@ import {
   RotateCcw, RotateCw, Crop, FileJson,
   Maximize2, Minimize2, ArrowUp, ArrowDown, MoveHorizontal,
   Image as ImageIcon, Download, Move, Lock, MoveDiagonal,
+  Footprints,
 } from 'lucide-react';
 import { eventsApi, circlesApi, venueMapsApi, circleItemsApi } from '../lib/api';
 import { applyCircleStatusChange, applyItemStatusChange } from '../lib/offlineMutations';
@@ -16,6 +17,7 @@ import { renderPdfPageToDataUrl } from '../lib/pdfUtils';
 import type { CircleItem, DoujinEvent, EventTemplate } from '../types';
 import { clsx } from 'clsx';
 import TemplateImportModal from '../components/map/TemplateImportModal';
+import WalkableEditor from '../components/map/WalkableEditor';
 import { useAppSettings } from '../contexts/AppSettingsContext';
 import type { MapEventSortKey, MapHallSortKey, SortDir } from '../contexts/AppSettingsContext';
 import { sortEvents, sortHalls, todayKey, moveItem, isManuallyOrdered, isPastEvent } from '../lib/mapHeaderSort';
@@ -227,6 +229,7 @@ const MapPage: React.FC = () => {
 
   // Crop mode
   const [cropMode, setCropMode] = useState(false);
+  const [walkEditorOpen, setWalkEditorOpen] = useState(false);
   const [cropStart, setCropStart] = useState<{ x: number; y: number } | null>(null);
   const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [processing, setProcessing] = useState(false);
@@ -653,7 +656,8 @@ const MapPage: React.FC = () => {
       m => m.hall === hall && m.eventId === (selectedEventId ?? undefined) && (m.page ?? 1) === page
     );
     if (existing) {
-      await venueMapsApi.update(existing.id, { imageDataUrl });
+      // 画像が変わると抽出済みの通路・スペースの座標が合わなくなるので消す
+      await venueMapsApi.update(existing.id, { imageDataUrl, walkData: null });
     } else {
       await venueMapsApi.upsert({
         eventId: selectedEventId ?? undefined,
@@ -1205,6 +1209,19 @@ const MapPage: React.FC = () => {
                     )}
                   >
                     <Crop className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => { setWalkEditorOpen(true); setCropMode(false); setEditMode(false); setSelectedCircleId(null); }}
+                    disabled={processing}
+                    title={currentMap.walkData ? '通路の抽出（抽出済み）' : '通路の抽出'}
+                    className={clsx(
+                      'p-1.5 rounded-md transition-colors disabled:opacity-40',
+                      currentMap.walkData
+                        ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
+                        : 'text-zinc-400 hover:text-zinc-100 bg-zinc-800 hover:bg-zinc-700'
+                    )}
+                  >
+                    <Footprints className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={handleDeleteMap}
@@ -1831,6 +1848,16 @@ const MapPage: React.FC = () => {
           />
         )}
       </AnimatePresence>
+
+      {/* ── 通路の抽出（歩行領域エディタ） ─────────────────────────────── */}
+      {walkEditorOpen && currentMap && (
+        <WalkableEditor
+          key={currentMap.id}
+          map={currentMap}
+          circles={hallCircles}
+          onClose={() => setWalkEditorOpen(false)}
+        />
+      )}
 
       {/* ── Click popup (portal): map のコンテナ外にレンダリングして
             overflow-hidden / scale 影響を回避し、画面端でも見切れない ───── */}
