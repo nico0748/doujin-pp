@@ -5,7 +5,8 @@
 // 会場マップのマスクは大きな塊が多いので、1200px 四方でも数 KB 程度に収まる。
 // ============================================================
 
-import type { BinaryImage, WalkGraph } from './types';
+import type { BinaryImage, Point, WalkGraph } from './types';
+import type { Island, SpaceCell } from './spaces';
 import { makeEdge } from './graph';
 
 export interface EncodedMask {
@@ -136,4 +137,78 @@ export function simplifyPolyline<T extends { x: number; y: number; w?: number }>
     }
   }
   return points.filter((_, i) => keep[i]);
+}
+
+// ── スペース ─────────────────────────────────────────────────────────────
+
+/** 保存用のスペース・島。cells は [x0, y0, x1, y1, side(0-4), anchorX, anchorY] を 7 個ずつ並べたもの */
+export interface EncodedSpaces {
+  cells: number[];
+  islands: { cellIds: number[]; axis: [number, number]; rows: number }[];
+}
+
+const SIDE_CODE: Record<string, number> = { top: 1, bottom: 2, left: 3, right: 4 };
+const SIDE_NAME = [null, 'top', 'bottom', 'left', 'right'] as const;
+
+export function encodeSpaces(cells: SpaceCell[], islands: Island[]): EncodedSpaces {
+  const flat: number[] = [];
+  for (const c of cells) {
+    flat.push(c.x0, c.y0, c.x1, c.y1, c.side ? SIDE_CODE[c.side] : 0, round1(c.anchor.x), round1(c.anchor.y));
+  }
+  return {
+    cells: flat,
+    islands: islands.map(i => ({
+      cellIds: i.cellIds.slice(),
+      axis: [Math.round(i.axis.x * 1000) / 1000, Math.round(i.axis.y * 1000) / 1000],
+      rows: i.rows,
+    })),
+  };
+}
+
+export function decodeSpaces(enc: EncodedSpaces): { cells: SpaceCell[]; islands: Island[] } {
+  const cells: SpaceCell[] = [];
+  for (let i = 0; i < enc.cells.length; i += 7) {
+    const [x0, y0, x1, y1, side, ax, ay] = enc.cells.slice(i, i + 7);
+    cells.push({
+      id: i / 7,
+      islandId: -1,
+      x0, y0, x1, y1,
+      cx: (x0 + x1) / 2,
+      cy: (y0 + y1) / 2,
+      area: (x1 - x0 + 1) * (y1 - y0 + 1),
+      side: SIDE_NAME[side] ?? null,
+      anchor: { x: ax, y: ay },
+    });
+  }
+  const islands: Island[] = enc.islands.map((isl, id) => {
+    let cx = 0;
+    let cy = 0;
+    for (const cid of isl.cellIds) {
+      cells[cid].islandId = id;
+      cx += cells[cid].cx;
+      cy += cells[cid].cy;
+    }
+    const n = Math.max(1, isl.cellIds.length);
+    return { id, cellIds: isl.cellIds.slice(), cx: cx / n, cy: cy / n, axis: { x: isl.axis[0], y: isl.axis[1] }, rows: isl.rows };
+  });
+  return { cells, islands };
+}
+
+// ── 会場マップに保存する一式 ────────────────────────────────────────────────
+
+/** VenueMap.walkData に保存する形。画像を差し替えたら作り直す。 */
+export interface VenueWalkData {
+  version: 1;
+  /** 抽出に使った画像（縮小後）の大きさ。マスク・グラフ・スペースはこの座標系 */
+  width: number;
+  height: number;
+  /** 歩ける場所として指定した点（パーセント座標） */
+  seed?: Point;
+  options: Record<string, unknown>;
+  mask: EncodedMask;
+  graph: EncodedGraph;
+  spaces?: EncodedSpaces;
+  /** 手で修正したか */
+  edited?: boolean;
+  createdAt: number;
 }

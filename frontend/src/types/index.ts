@@ -1,3 +1,4 @@
+import type { VenueWalkData } from '../lib/walkable/serialize';
 export interface Book {
   id: string;
   title: string;
@@ -66,6 +67,8 @@ export interface VenueMap {
   hall: string;
   imageDataUrl: string;
   generatedSvg?: string;
+  /** 画像から抽出した歩行領域・通路グラフ・スペース区切り。未抽出・画像差し替え後は null */
+  walkData?: VenueWalkData | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -121,9 +121,14 @@ export function adjacent(a: SpaceCell, b: SpaceCell, gap: number): boolean {
 }
 
 export function extractSpaces(image: RgbaImage, options: SpaceExtractOptions = {}): SpaceExtractResult {
+  const { ink, scale } = preprocessInk(image, options);
+  return extractSpacesFromInk(ink, scale, options);
+}
+
+/** 前処理済みのインク画像からスペースを抽出する（歩行領域の抽出と前処理を共有するため） */
+export function extractSpacesFromInk(ink: BinaryImage, scale: number, options: SpaceExtractOptions = {}): SpaceExtractResult {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const o = { ...DEFAULT_OPTIONS, ...SPACE_DEFAULTS, ...options };
-  const { ink, scale } = preprocessInk(image, o);
   const { width: w, height: h } = ink;
 
   // 1. 空き領域の連結成分

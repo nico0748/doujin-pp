@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
 import { guardLimit } from '../lib/enforceLimit';
 import { normalizeFields } from '../lib/text';
@@ -8,6 +9,11 @@ const router = Router();
 // imageDataUrl は Base64 / generatedSvg は SVG 本文のため正規化しない。
 // hall（"東1" 等）のみ trim+NFC で揃える。
 const MAP_TEXT_FIELDS = ['hall'] as const;
+
+// Json 列に null を入れるには Prisma.DbNull を使う必要がある（素の null は型エラー）。
+// 画像の差し替え時にフロントが walkData: null を送ってくる。
+const withJsonNulls = (data: Record<string, unknown>) =>
+  data.walkData === null ? { ...data, walkData: Prisma.DbNull } : data;
 
 const toMap = (m: any) => ({
   ...m,
@@ -27,7 +33,7 @@ router.post('/', async (req, res) => {
   if (!(await guardLimit(res, req.user!, 'venueMaps'))) return;
   const { id, createdAt, updatedAt, userId, ...rest } = req.body;
   const data = normalizeFields(rest, MAP_TEXT_FIELDS);
-  const map = await prisma.venueMap.create({ data: { ...data, userId: uid } });
+  const map = await prisma.venueMap.create({ data: { ...withJsonNulls(data), userId: uid } as any });
   res.status(201).json(toMap(map));
 });
 
@@ -37,7 +43,7 @@ router.put('/:id', async (req, res) => {
   const data = normalizeFields(rest, MAP_TEXT_FIELDS);
   const map = await prisma.venueMap.update({
     where: { id: req.params.id, userId: uid },
-    data,
+    data: withJsonNulls(data),
   });
   res.json(toMap(map));
 });
