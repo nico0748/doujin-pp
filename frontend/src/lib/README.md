@@ -142,3 +142,11 @@ PDF ファイルをキャンバスに描画して画像データを取得する�
 コミケ Web カタログのお気に入り CSV（DVD-ROM カタログのチェックリスト形式: `Header,ComicMarketCD-ROMCatalog,…` と `Circle,…` 行）の読み込み。曜日 → 何日目（即売会の初日の曜日から。なければ土曜始まり）、地区 → ホール、お気に入りの色 → 重要度・色分けの対応を受け取ってサークルの行にする。Shift_JIS の古いファイルも読める。
 
 **使用箇所:** `src/components/shopping/BulkEntryModal.tsx`
+
+---
+
+### `announcementParse.ts`
+
+X の参加告知ポストの本文から、スペース（`東"ポ"12a`・`東7ホール A-01b`・`西地区“あ”ブロック34ab`・`B-7`）、日程（`2日目`、または日付・曜日と即売会の開催日から計算）、サークル名（`「…」`、`サークル名：…`、スペースの後ろの語）、頒布物（`『タイトル』` と価格・新刊/既刊）、X のアカウントを推定する。
+
+**使用箇所:** `src/components/shopping/AnnouncementImportModal.tsx`
