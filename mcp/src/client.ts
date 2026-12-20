@@ -111,6 +111,72 @@ export interface MeResponse {
   usage: Record<string, number>;
 }
 
+// ── 仲間ボード ──
+export type BoardEntryStatus = 'pending' | 'bought' | 'soldout';
+
+export interface BoardMember {
+  id: string;
+  nickname: string;
+  isOwner: boolean;
+  joinedAt: number;
+}
+
+export interface BoardEntry {
+  id: string;
+  name: string;
+  author: string;
+  hall: string;
+  block: string;
+  number: string;
+  day: number | null;
+  note: string | null;
+  status: BoardEntryStatus;
+  assigneeId: string | null;
+  addedById: string;
+  updatedById: string | null;
+  /** 自分の買い物リストから追加したときの元サークル（自分が追加したものだけ入る） */
+  sourceCircleId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BoardSummary {
+  id: string;
+  name: string;
+  date: string | null;
+  isOwner: boolean;
+  memberCount: number;
+  entryCount: number;
+  boughtCount: number;
+  soldoutCount: number;
+  updatedAt: number;
+}
+
+export interface BoardDetail {
+  id: string;
+  name: string;
+  code: string;
+  date: string | null;
+  isOwner: boolean;
+  /** 自分の BoardMember.id */
+  me: string;
+  members: BoardMember[];
+  entries: BoardEntry[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BoardEntryInput {
+  name: string;
+  author?: string;
+  hall?: string;
+  block?: string;
+  number?: string;
+  day?: number | null;
+  note?: string | null;
+  sourceCircleId?: string | null;
+}
+
 export class ManaApiError extends Error {
   constructor(
     readonly status: number,
@@ -152,6 +218,10 @@ export class ManaClient {
     return this.req<T>(path, { method: 'PUT', body: JSON.stringify(body) });
   }
 
+  private patch<T>(path: string, body: unknown) {
+    return this.req<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+  }
+
   private del(path: string) {
     return this.req<void>(path, { method: 'DELETE' });
   }
@@ -159,6 +229,35 @@ export class ManaClient {
   // ── アカウント ──
   getMe() {
     return this.req<MeResponse>('/me');
+  }
+
+  // ── 仲間ボード ──
+  listBoards() {
+    return this.req<BoardSummary[]>('/boards');
+  }
+
+  getBoard(id: string) {
+    return this.req<BoardDetail>(`/boards/${id}`);
+  }
+
+  createBoard(data: { name: string; date?: string | null; nickname?: string }) {
+    return this.post<BoardDetail>('/boards', data);
+  }
+
+  joinBoard(code: string, nickname?: string) {
+    return this.post<BoardDetail>('/boards/join', { code, nickname });
+  }
+
+  leaveBoard(id: string, memberId: string) {
+    return this.req<void>(`/boards/${id}/members/${memberId}`, { method: 'DELETE' });
+  }
+
+  addBoardEntries(id: string, entries: BoardEntryInput[]) {
+    return this.post<{ added: number; skipped: number; board: BoardDetail }>(`/boards/${id}/entries`, { entries });
+  }
+
+  updateBoardEntry(id: string, entryId: string, data: { status?: BoardEntryStatus; assigneeId?: string | null; note?: string | null }) {
+    return this.patch<BoardDetail>(`/boards/${id}/entries/${entryId}`, data);
   }
 
   // ── 即売会 ──

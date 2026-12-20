@@ -2,7 +2,7 @@
 /**
  * 同人++ MCP サーバ（stdio）。
  *
- * Claude から蔵書・買い物リスト・MAP を操作するためのツール群を公開する。
+ * Claude から蔵書・買い物リスト・MAP・仲間ボードを操作するためのツール群を公開する。
  * 認証は設定 → 連携 で発行した API キー（環境変数 MANA_API_KEY）。
  *
  * ツールはドメインごとに tools/ 配下へ分けてある。
@@ -16,6 +16,7 @@ import { registerItemTools } from './tools/items.js';
 import { registerBookTools } from './tools/books.js';
 import { registerMapTools } from './tools/maps.js';
 import { registerAccountTools } from './tools/account.js';
+import { registerBoardToolsWith } from './tools/boards.js';
 
 const BASE_URL = (process.env.MANA_BASE_URL ?? 'https://doujin-pp.com').replace(/\/+$/, '');
 const API_KEY = process.env.MANA_API_KEY;
@@ -30,7 +31,7 @@ if (!API_KEY) {
 }
 
 const client = new ManaClient(BASE_URL, API_KEY);
-const server = new McpServer({ name: 'doujin-pp', version: '1.1.0' });
+const server = new McpServer({ name: 'doujin-pp', version: '1.2.0' });
 
 for (const register of [
   registerEventTools,
@@ -39,6 +40,7 @@ for (const register of [
   registerBookTools,
   registerMapTools,
   registerAccountTools,
+  registerBoardToolsWith(BASE_URL),
 ]) {
   register(server, client);
 }
