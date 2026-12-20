@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Plus, Trash2, Navigation, ChevronDown, ChevronUp, ChevronsUp,
   BookPlus, Check, Calendar, Pencil, FileSpreadsheet, FileDown, PanelLeft, ExternalLink,
-  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, ClipboardList, Megaphone, Store,
+  Download, Upload, FileJson, Share2, UploadCloud, AlertTriangle, MapPin, Loader2, Route, ClipboardList, Megaphone, Store,
 } from 'lucide-react';
 import type { Circle, CircleItem, DoujinEvent, VenueMap, EventTemplate } from '../types';
 import { Button } from '../components/ui/Button';
@@ -21,7 +21,7 @@ import {
   parseCirclesFile, parseCirclesJson, downloadCirclesTemplate,
   exportCirclesJson, exportCirclesCsv, exportCirclesExcel,
 } from '../lib/circlesCsv';
-import type { CircleRow } from '../lib/circlesCsv';
+import type { ImportCircleRow } from '../lib/webCatalogChecklist';
 import { BulkEntryModal } from '../components/shopping/BulkEntryModal';
 import { OfflinePackCard } from '../components/shopping/OfflinePackCard';
 import { AnnouncementImportModal, type AnnouncementCircle } from '../components/shopping/AnnouncementImportModal';
@@ -1500,6 +1500,16 @@ const EventCard: React.FC<EventCardProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
+            {hasNavigable && (
+              <Link
+                to={`/shopping/route?eventId=${event.id}`}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-400 hover:bg-emerald-400/10 rounded-lg transition-colors"
+                title="巡回ルートを作る"
+              >
+                <Route className="w-3.5 h-3.5" />
+                ルート
+              </Link>
+            )}
             {!event.myCircle && (
               <Link
                 to={`/shopping/my-circle?eventId=${event.id}`}
@@ -1846,7 +1856,7 @@ const ShoppingListPage: React.FC = () => {
   };
 
   // まとめて登録: 即売会の末尾に順番どおり追加する
-  const handleBulkAdd = async (eventId: string, rows: CircleRow[]) => {
+  const handleBulkAdd = async (eventId: string, rows: ImportCircleRow[]) => {
     const sameEvent = (circles ?? []).filter(c => c.eventId === eventId);
     const baseOrder = Math.max(0, ...sameEvent.map(c => c.order)) + 1;
     try {
