@@ -11,18 +11,20 @@ import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
-  Brush, Eraser, Footprints, Loader2, MapPin, Minus, Plus, Route, Save, Trash2, Wand2, X,
+  ArrowLeftRight, Brush, Eraser, Footprints, Hash, Loader2, MapPin, MapPinned, Minus, Plus, Route, Save, Trash2, Wand2, X,
 } from 'lucide-react';
 import { venueMapsApi } from '../../lib/api';
-import type { VenueMap } from '../../types';
+import { circlesApi } from '../../lib/api';
+import type { Circle, VenueMap } from '../../types';
 import {
   decodeGraph, decodeMask, decodeSpaces, encodeGraph, encodeMask, encodeSpaces,
-  planRoute, type ExtractOptions, type Island, type Point, type SpaceCell, type VenueWalkData, type WalkGraph,
+  buildSpaceIndex, graphToPercent, planRoute,
+  type ExtractOptions, type Island, type IslandLabels, type Point, type SpaceCell, type VenueWalkData, type WalkGraph,
 } from '../../lib/walkable';
 import { dataUrlToImageData, extractInWorker, rebuildInWorker } from '../../lib/walkable/client';
 import { useDialogAccessibility } from '../../hooks/useDialogAccessibility';
 
-type Mode = 'seed' | 'paintWalk' | 'paintBlock' | 'testRoute';
+type Mode = 'seed' | 'paintWalk' | 'paintBlock' | 'testRoute' | 'label';
 
 interface EditorResult {
   width: number;
@@ -36,6 +38,8 @@ interface EditorResult {
 
 interface Props {
   map: VenueMap;
+  /** この即売会・ホールのサークル（ピンの自動配置に使う） */
+  circles: Circle[];
   onClose: () => void;
 }
 
@@ -67,7 +71,7 @@ function islandColor(id: number, alpha: number): string {
   return `hsla(${(id * 137.5) % 360}, 85%, 60%, ${alpha})`;
 }
 
-export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
+export const WalkableEditor: React.FC<Props> = ({ map, circles, onClose }) => {
   const queryClient = useQueryClient();
   // Esc でも未保存の確認を通すため、最新の handleClose を ref 経由で呼ぶ
   const closeRef = useRef<() => void>(onClose);
@@ -96,6 +100,10 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [routeEnds, setRouteEnds] = useState<Point[]>([]);
+  const [labels, setLabels] = useState<IslandLabels>(saved?.labels ?? {});
+  const [selectedIsland, setSelectedIsland] = useState<number | null>(null);
+  const [overwritePins, setOverwritePins] = useState(false);
+  const [placeReport, setPlaceReport] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const maskLayerRef = useRef<HTMLCanvasElement | null>(null);
@@ -140,6 +148,11 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
     maskLayerRef.current = layer;
   }, []);
 
+  const spaceIndex = useMemo(
+    () => (result ? buildSpaceIndex(result.cells, result.islands, labels) : null),
+    [result, labels],
+  );
+
   const routePath = useMemo(() => {
     if (!result || routeEnds.length < 2) return null;
     const plan = planRoute(result.graph, {
@@ -182,6 +195,42 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
               g.fillStyle = islandColor(isl.id, 0.18);
             }
           });
+        }
+      }
+      if (showSpaces && spaceIndex) {
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        for (const [cellId, label] of spaceIndex.numberOfCell) {
+          const c = result.cells[cellId];
+          const size = Math.max(6, Math.min((c.y1 - c.y0) * 0.6, (c.x1 - c.x0) * 0.5));
+          g.font = `bold ${size}px sans-serif`;
+          g.fillStyle = 'rgba(255,255,255,0.95)';
+          g.strokeStyle = 'rgba(0,0,0,0.85)';
+          g.lineWidth = Math.max(1, size / 5);
+          const text = String(label.number).padStart(2, '0');
+          g.strokeText(text, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2);
+          g.fillText(text, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2);
+        }
+        for (const isl of result.islands) {
+          const label = labels[isl.id];
+          if (!label?.block) continue;
+          const first = result.cells[isl.cellIds[label.startIndex]];
+          if (!first) continue;
+          const size = Math.max(10, (first.y1 - first.y0) * 1.1);
+          g.font = `bold ${size}px sans-serif`;
+          g.fillStyle = islandColor(isl.id, 1);
+          g.strokeStyle = 'rgba(0,0,0,0.9)';
+          g.lineWidth = Math.max(2, size / 6);
+          g.strokeText(label.block, first.anchor.x, first.anchor.y);
+          g.fillText(label.block, first.anchor.x, first.anchor.y);
+        }
+        if (selectedIsland != null && result.islands[selectedIsland]) {
+          g.strokeStyle = 'rgba(255,255,255,0.95)';
+          g.lineWidth = lw * 2.5;
+          for (const cid of result.islands[selectedIsland].cellIds) {
+            const c = result.cells[cid];
+            g.strokeRect(c.x0 - 1, c.y0 - 1, c.x1 - c.x0 + 2, c.y1 - c.y0 + 2);
+          }
         }
       }
       if (showGraph) {
@@ -228,7 +277,7 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
       g.fill();
       g.stroke();
     }
-  }, [result, imageData, showWalk, showGraph, showSpaces, seed, routePath, routeEnds]);
+  }, [result, imageData, showWalk, showGraph, showSpaces, seed, routePath, routeEnds, spaceIndex, labels, selectedIsland]);
 
   useEffect(() => { draw(); }, [draw]);
 
@@ -293,6 +342,27 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
       setRouteEnds(prev => (prev.length >= 2 ? [pt.graph] : [...prev, pt.graph]));
       return;
     }
+    if (mode === 'label') {
+      if (!result) return;
+      const m = 1;
+      const cell = result.cells.find(c =>
+        pt.graph.x >= c.x0 - m && pt.graph.x <= c.x1 + m && pt.graph.y >= c.y0 - m && pt.graph.y <= c.y1 + m);
+      if (!cell) { setSelectedIsland(null); return; }
+      const isl = result.islands[cell.islandId];
+      const prev = labels[isl.id];
+      setLabels({
+        ...labels,
+        [isl.id]: {
+          block: prev?.block ?? '',
+          startIndex: isl.cellIds.indexOf(cell.id),
+          forward: prev?.forward ?? true,
+          firstNumber: prev?.firstNumber ?? 1,
+        },
+      });
+      setSelectedIsland(isl.id);
+      setDirty(true);
+      return;
+    }
     if (!result) return;
     painting.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -325,6 +395,9 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
       setEdited(false);
       setDirty(true);
       setRouteEnds([]);
+      // 島の番号が変わりうるので、付けたラベルは付け直してもらう
+      setLabels({});
+      setSelectedIsland(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -349,8 +422,8 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
     }
   };
 
-  const save = async () => {
-    if (!result) return;
+  const save = async (): Promise<boolean> => {
+    if (!result) return false;
     setBusy('保存しています…');
     setError(null);
     try {
@@ -365,12 +438,64 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
         mask: encodeMask({ width: result.width, height: result.height, data: result.walk }),
         graph: encodeGraph(result.graph),
         spaces: encodeSpaces(result.cells, result.islands),
+        labels,
         edited,
         createdAt: Date.now(),
       };
       await venueMapsApi.update(map.id, { walkData });
       await queryClient.invalidateQueries({ queryKey: ['venueMaps'] });
       setDirty(false);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const updateLabel = (patch: Partial<IslandLabels[number]>) => {
+    if (selectedIsland == null) return;
+    const prev = labels[selectedIsland];
+    if (!prev) return;
+    setLabels({ ...labels, [selectedIsland]: { ...prev, ...patch } });
+    setDirty(true);
+  };
+
+  const removeLabel = () => {
+    if (selectedIsland == null) return;
+    const next = { ...labels };
+    delete next[selectedIsland];
+    setLabels(next);
+    setSelectedIsland(null);
+    setDirty(true);
+  };
+
+  /** ブロック・番号がわかるサークルを、ラベル付けしたスペースへ自動で配置する */
+  const placePins = async () => {
+    if (!result || !spaceIndex) return;
+    if (maskEdited) return;
+    if (!(await save())) return;
+    setBusy('ピンを置いています…');
+    setPlaceReport(null);
+    try {
+      const targets = circles.filter(c => c.block && c.number && (overwritePins || c.mapX == null));
+      const missing: string[] = [];
+      const updates: Promise<unknown>[] = [];
+      for (const c of targets) {
+        const loc = spaceIndex.locate(c.block, c.number);
+        if (!loc) { missing.push(`${c.block}-${c.number}`); continue; }
+        const p = graphToPercent(result, loc.pin);
+        updates.push(circlesApi.update(c.id, { mapX: p.x, mapY: p.y, mapPage: map.page ?? 1 }));
+      }
+      await Promise.all(updates);
+      await queryClient.invalidateQueries({ queryKey: ['circles'] });
+      const skipped = circles.length - targets.length;
+      setPlaceReport(
+        `${updates.length} 件のピンを置きました。` +
+        (missing.length ? `見つからなかったスペース ${missing.length} 件: ${missing.slice(0, 8).join('、')}${missing.length > 8 ? ' ほか' : ''}。` : '') +
+        (skipped ? `ピン済みなどで ${skipped} 件は対象外です。` : ''),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -406,11 +531,13 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
     { value: 'paintWalk', label: '歩けるに塗る', icon: <Brush className="w-4 h-4" />, needsResult: true },
     { value: 'paintBlock', label: '歩けないに塗る', icon: <Eraser className="w-4 h-4" />, needsResult: true },
     { value: 'testRoute', label: '経路を試す', icon: <Route className="w-4 h-4" />, needsResult: true },
+    { value: 'label', label: '島に番号', icon: <Hash className="w-4 h-4" />, needsResult: true },
   ];
 
   const hint =
     mode === 'seed' ? '通路のどこか 1 点をタップすると、そこにつながる領域を歩ける場所として抽出します。'
     : mode === 'testRoute' ? '2 点をタップすると、その間の最短経路を青で表示します。'
+    : mode === 'label' ? '島の中で「1 番」（または開始番号）のスペースをタップし、ブロック名と数える向きを決めます。'
     : '抽出が崩れた所をなぞって直し、「通路を作り直す」で通路グラフに反映します。';
 
   return createPortal(
@@ -431,7 +558,7 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
             </button>
           )}
           <button
-            onClick={save}
+            onClick={() => { void save(); }}
             disabled={!result || !!busy || maskEdited}
             title={maskEdited ? '先に「通路を作り直す」を押してください' : '会場マップに保存'}
             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-zinc-950 bg-emerald-400 hover:bg-emerald-300 rounded-md disabled:opacity-40"
@@ -497,7 +624,62 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
             {mode === 'testRoute' && routePath && (
               <p className="text-blue-300">経路の長さ: {Math.round(routePath.length)} px</p>
             )}
+            {mode === 'label' && selectedIsland != null && labels[selectedIsland] && (
+              <div className="space-y-2 rounded-md border border-zinc-700 p-2">
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0">ブロック</span>
+                  <input
+                    autoFocus
+                    value={labels[selectedIsland].block}
+                    onChange={e => updateLabel({ block: e.target.value })}
+                    placeholder="例: A / あ / ア"
+                    className="flex-1 min-w-0 bg-zinc-800 border border-zinc-700 rounded px-2 py-1"
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-16 shrink-0">開始番号</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={labels[selectedIsland].firstNumber}
+                    onChange={e => updateLabel({ firstNumber: Math.max(1, Number(e.target.value) || 1) })}
+                    className="w-20 bg-zinc-800 border border-zinc-700 rounded px-2 py-1"
+                  />
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => updateLabel({ forward: !labels[selectedIsland].forward })}
+                    className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />数える向きを反転
+                  </button>
+                  <button onClick={removeLabel} className="ml-auto px-2 py-1.5 rounded-md text-red-400 hover:bg-red-950">外す</button>
+                </div>
+                <p className="text-zinc-500">島の外周を回る順に番号が付きます。地図の印刷と番号が合っているか確かめてください。</p>
+              </div>
+            )}
           </section>
+
+          {result && Object.keys(labels).length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-zinc-400 font-medium">ピンの自動配置</h3>
+              <p className="text-zinc-500 leading-relaxed">
+                このホールのサークル {circles.length} 件のうち、ブロック・番号が番号付けした島にあるものへピンを置きます（保存も同時に行います）。
+              </p>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={overwritePins} onChange={e => setOverwritePins(e.target.checked)} />
+                <span>ピンを置き済みのサークルも置き直す</span>
+              </label>
+              <button
+                onClick={() => { void placePins(); }}
+                disabled={!!busy || maskEdited}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-violet-400 text-zinc-950 font-medium hover:bg-violet-300 disabled:opacity-40"
+              >
+                <MapPinned className="w-4 h-4" />ブロック・番号からピンを置く
+              </button>
+              {placeReport && <p className="text-violet-200 leading-relaxed">{placeReport}</p>}
+            </section>
+          )}
 
           <section className="space-y-2">
             <button
@@ -582,7 +764,8 @@ export const WalkableEditor: React.FC<Props> = ({ map, onClose }) => {
               <p>通路グラフ: 分岐 {result.graph.nodes.length} ・ 区間 {result.graph.edges.length}</p>
               <p>スペース: {result.cells.length} ・ 島 {result.islands.length}</p>
               {result.stats.millis != null && <p>処理時間: {result.stats.millis} ms</p>}
-              <p className="leading-relaxed">島の中の丸印は並び順の起点です。番号の付け方は次の段階で島ごとに設定します。</p>
+              <p>番号付けした島: {Object.values(labels).filter(l => l.block).length}</p>
+              <p className="leading-relaxed">島の中の丸印は並び順の起点です。「島に番号」で島ごとにブロック名と番号を付けられます。</p>
             </section>
           )}
 

@@ -48,3 +48,13 @@ export {
   type SpaceExtractResult,
   type NumberingOptions,
 } from './spaces';
+export {
+  buildSpaceIndex,
+  parseSpaceNumber,
+  normalizeBlock,
+  type IslandLabel,
+  type IslandLabels,
+  type SpaceIndex,
+  type SpaceLocation,
+  type SpaceNumber,
+} from './labels';

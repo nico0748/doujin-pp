@@ -7,6 +7,7 @@
 
 import type { BinaryImage, Point, WalkGraph } from './types';
 import type { Island, SpaceCell } from './spaces';
+import type { IslandLabels } from './labels';
 import { makeEdge } from './graph';
 
 export interface EncodedMask {
@@ -208,6 +209,8 @@ export interface VenueWalkData {
   mask: EncodedMask;
   graph: EncodedGraph;
   spaces?: EncodedSpaces;
+  /** 島 id → ブロック名・番号の付け方 */
+  labels?: IslandLabels;
   /** 手で修正したか */
   edited?: boolean;
   createdAt: number;
