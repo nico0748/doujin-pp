@@ -9,6 +9,7 @@ import { adminAnnouncementsRouter } from './announcements';
 import { adminEventTemplatesRouter } from './eventTemplates';
 import { adminFaqsRouter } from './faqs';
 import { adminFeedbackRouter } from './feedback';
+import { adminUsageRouter } from './usage';
 
 const router = Router();
 
@@ -16,6 +17,7 @@ router.use('/announcements', adminAnnouncementsRouter);
 router.use('/event-templates', adminEventTemplatesRouter);
 router.use('/faqs', adminFaqsRouter);
 router.use('/feedback', adminFeedbackRouter);
+router.use('/usage', adminUsageRouter);
 
 const ALLOWED_ROLES = new Set(['user', 'admin']);
 

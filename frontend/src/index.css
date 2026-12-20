@@ -491,3 +491,16 @@ body {
   --lt-text-muted: #6A4B34;
   --lt-border: #6A4B34;
 }
+
+/* 管理画面「利用状況」のグラフ色（components/admin/UsageTab.tsx）。
+   ダーク #18181b、ライト #F5F5F5 の面に対して validate_palette で 3:1 以上を確認済み。 */
+.viz-root {
+  --viz-series: #10b981;
+  --viz-track: rgba(16, 185, 129, 0.16);
+  --viz-grid: #27272a;
+}
+[data-theme="light"] .viz-root {
+  --viz-series: #4169E1;
+  --viz-track: rgba(65, 105, 225, 0.14);
+  --viz-grid: #C0D8E0;
+}

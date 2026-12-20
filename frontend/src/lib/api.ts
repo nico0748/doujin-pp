@@ -328,6 +328,43 @@ export const feedbackApi = {
   adminDelete: (id: string) => req<void>(`/admin/feedback/${id}`, { method: 'DELETE' }),
 };
 
+// ── Usage stats (admin) ────────────────────────────────────────────────────
+export type UsageFeatureKey =
+  | 'circles' | 'day' | 'priority' | 'pins' | 'venueMaps' | 'myCircle' | 'boards' | 'apiKeys' | 'feedback';
+
+export interface UsageOverview {
+  generatedAt: number;
+  totals: { users: number; events: number; circles: number; venueMaps: number; boards: number; feedback: number };
+  active: { d7: number; d30: number };
+  features: Record<UsageFeatureKey, number>;
+  daily: { date: string; newUsers: number; newCircles: number }[];
+  spaceDates: { date: string; name: string; users: number; circles: number }[];
+}
+
+export interface UsageSpace {
+  day: number | null;
+  hall: string;
+  block: string;
+  number: string;
+  users: number;
+  name: string;
+}
+
+export interface UsageSpaces {
+  date: string;
+  users: number;
+  circles: number;
+  truncated: boolean;
+  minUsers: number;
+  spaces: UsageSpace[];
+}
+
+export const usageApi = {
+  overview: () => req<UsageOverview>('/admin/usage'),
+  spaces: (date: string, min: number) =>
+    req<UsageSpaces>(`/admin/usage/spaces?date=${encodeURIComponent(date)}&min=${min}`),
+};
+
 export const adminApi = {
   stats: () => req<AdminStats>('/admin/stats'),
   listUsers: (params: { q?: string; cursor?: string; limit?: number } = {}) => {
